@@ -782,7 +782,8 @@ input:focus,select:focus,textarea:focus{border-color:var(--green);box-shadow:0 0
         <div class="card" style="margin-bottom:18px">
           <div style="font-size:11px;color:var(--muted);font-weight:600;margin-bottom:12px">ADD ABSENCE</div>
           <div class="form-row">
-            <div class="fg"><label>Helper</label><select id="abs-helper"><option value="">-- Select --</option></select></div>
+            <div class="fg" style="flex:1 1 100%"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><label>Helpers</label><span><button type="button" class="btn ghost" style="padding:3px 10px;font-size:11px" onclick="wlAbsAll(true)">All</button> <button type="button" class="btn ghost" style="padding:3px 10px;font-size:11px" onclick="wlAbsAll(false)">None</button></span></div>
+              <div id="abs-helpers" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px"></div></div>
             <div class="fg" style="max-width:150px"><label>Type</label>
               <select id="abs-type"><option value="absent">🚫 Absent</option><option value="dayoff">🌴 Day Off</option><option value="sick">🤒 Sick</option><option value="holiday">🎉 Holiday (unpaid)</option></select>
             </div>
@@ -1073,7 +1074,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--green);box-shadow:0 0
 
       <!-- Save button -->
       <button onclick="saveSettings()" class="btn" style="width:100%;padding:14px;font-size:15px;margin-bottom:20px">✓ Save Settings</button>
-      <div id="wl-build" style="text-align:center;font-size:11px;color:var(--muted);font-family:var(--font-m);margin:-8px 0 20px">build v20261201-1830</div>
+      <div id="wl-build" style="text-align:center;font-size:11px;color:var(--muted);font-family:var(--font-m);margin:-8px 0 20px">build v20261201-1900</div>
     </div>
 
     <!-- PROJECTS -->
@@ -2670,7 +2671,7 @@ window.wlHelperListen=wlHelperListen;
 // Every helper sees every ACTIVE job. A helper only loads the jobs where he is on the list, and there was
 // no screen to put him there — so the helper's job picker was empty. The office app now keeps the list complete
 // (new jobs, jobs sent by FieldBid, new helpers). Finished/paused jobs are left as they are.
-var _wlAaT=null, _wlAaDone={}, WL_BUILD='20261201-1830';
+var _wlAaT=null, _wlAaDone={}, WL_BUILD='20261201-1900';
 function wlAaMissing(){ var out=[], ids=[], i, j; for(i=0;i<helpers.length;i++) if(wlHOn(helpers[i])) ids.push(helpers[i].id);
   for(i=0;i<projects.length;i++){ var p=projects[i]; if((p.status||'active')!=='active') continue;
     var cur=Array.isArray(p.helpers)?p.helpers:[], add=[]; for(j=0;j<ids.length;j++){ if(cur.indexOf(ids[j])<0) add.push(ids[j]); }
@@ -5343,19 +5344,33 @@ window.wlPayEdit=wlPayEdit; window.wlPaySave=wlPaySave;
 // ── ABSENCES ───────────────────────────────────────────
 var absLabels={absent:'🚫 Absent',dayoff:'🌴 Day Off',sick:'🤒 Sick',holiday:'🎉 Holiday (unpaid)'};
 function renderAbsences(){
-  var sel=document.getElementById('abs-helper'); if(sel){sel.innerHTML='<option value="">-- Select --</option>'; helpers.forEach(function(h){ if(!wlHOn(h)) return; var o=document.createElement('option'); o.value=h.id; o.textContent=h.name; sel.appendChild(o);});}
+  wlAbsChips();
   var ad=document.getElementById('abs-date'); if(ad&&!ad.value) ad.value=localDateStr();
   var el=document.getElementById('absences-list');
   if(!absences.length){el.innerHTML='<div style="color:var(--muted);text-align:center;padding:40px">No absences recorded yet.</div>'; return;}
   el.innerHTML=absences.map(function(a){var h=hById(a.helperId); return '<div class="entry-row" style="margin-bottom:8px"><div style="flex:1"><div style="font-weight:700">'+(h?h.name:'?')+' <span style="font-size:12px;color:var(--muted)">'+(absLabels[a.type]||a.type)+'</span></div><div class="entry-meta">'+parseLocalDate(a.date).toLocaleDateString()+(a.note?' · '+a.note:'')+'</div></div><button data-aid="'+a.id+'" onclick="delAbsence(this.dataset.aid)" style="background:transparent;border:none;cursor:pointer;color:var(--muted);font-size:16px;padding:2px 6px">✕</button></div>';}).join('');
 }
+// Add absence for one or several helpers at once (chips; "All" ticks every active helper)
+window._absSel=window._absSel||{};
+function wlAbsChips(){ var box=document.getElementById('abs-helpers'); if(!box) return; var S=window._absSel;
+  var hs=helpers.filter(wlHOn).slice().sort(function(a,b){ return String(a.name||'')<String(b.name||'')?-1:1; });
+  box.innerHTML=hs.length?hs.map(function(h){ var on=!!S[h.id];
+    return '<button type="button" data-h="'+wlEsc(h.id)+'" onclick="wlAbsTog(this.dataset.h)" style="border:1.5px solid '+(on?'var(--green)':'var(--border)')+';background:'+(on?'var(--green)':'var(--surface)')+';color:'+(on?'#fff':'var(--text)')+';border-radius:99px;padding:7px 12px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit">'+(on?'✓ ':'')+wlEsc(h.name)+'</button>'; }).join(''):'<span style="color:var(--muted);font-size:12px">No active helpers.</span>'; }
+function wlAbsTog(hid){ window._absSel[hid]=!window._absSel[hid]; wlAbsChips(); }
+function wlAbsAll(on){ var S=window._absSel={}; if(on) helpers.forEach(function(h){ if(wlHOn(h)) S[h.id]=true; }); wlAbsChips(); }
+window.wlAbsTog=wlAbsTog; window.wlAbsAll=wlAbsAll;
 function addAbsence(){
-  var hid=document.getElementById('abs-helper').value, type=document.getElementById('abs-type').value, date=document.getElementById('abs-date').value, note=document.getElementById('abs-note').value;
-  if(!hid) return showToast('Select a helper','err');
+  var S=window._absSel||{}, ids=helpers.filter(function(h){ return wlHOn(h)&&S[h.id]; }).map(function(h){ return h.id; });
+  var type=document.getElementById('abs-type').value, date=document.getElementById('abs-date').value, note=document.getElementById('abs-note').value;
+  if(!ids.length) return showToast('Select at least one helper','err');
   if(!date) return showToast('Select a date','err');
-  db.collection('absences').add({helperId:hid,type:type,date:date,note:note,createdAt:new Date().toISOString()});
-  document.getElementById('abs-note').value='';
-  showToast('Absence recorded!');
+  var skip=0, now=new Date().toISOString(), b=db.batch(), n=0;
+  ids.forEach(function(hid){ if(absences.some(function(x){ return x.helperId===hid&&x.date===date&&x.type===type; })){ skip++; return; }
+    b.set(db.collection('absences').doc(),{helperId:hid,type:type,date:date,note:note,createdAt:now}); n++; });
+  if(!n) return showToast('Already recorded for '+(ids.length>1?'these helpers':'this helper')+' on this date','err');
+  b.commit().catch(function(e){ showToast('Not saved: '+((e&&e.code)||e),'err'); });
+  document.getElementById('abs-note').value=''; window._absSel={}; wlAbsChips();
+  showToast(n>1?('Absence recorded for '+n+' helpers'+(skip?' ('+skip+' already had it)':'')):('Absence recorded!'+(skip?' ('+skip+' already had it)':'')));
 }
 window.addAbsence=addAbsence;
 function delAbsence(id){ var a=absences.find(function(x){return x.id===id;}); if(!a) return; var h=hById(a.helperId); wlSafeDel('absences',id,'Delete this absence?',['<b>'+wlEsc(h?h.name:'?')+'</b>',wlEsc(a.date||'')+' · '+wlEsc((typeof absLabels!=='undefined'&&absLabels[a.type])||a.type||'')+(a.note?' · '+wlEsc(a.note):'')],'Absence deleted'); }
