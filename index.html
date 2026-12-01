@@ -1073,7 +1073,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--green);box-shadow:0 0
 
       <!-- Save button -->
       <button onclick="saveSettings()" class="btn" style="width:100%;padding:14px;font-size:15px;margin-bottom:20px">✓ Save Settings</button>
-      <div id="wl-build" style="text-align:center;font-size:11px;color:var(--muted);font-family:var(--font-m);margin:-8px 0 20px">build v20261128-1000</div>
+      <div id="wl-build" style="text-align:center;font-size:11px;color:var(--muted);font-family:var(--font-m);margin:-8px 0 20px">build v20261201-1830</div>
     </div>
 
     <!-- PROJECTS -->
@@ -2670,7 +2670,7 @@ window.wlHelperListen=wlHelperListen;
 // Every helper sees every ACTIVE job. A helper only loads the jobs where he is on the list, and there was
 // no screen to put him there — so the helper's job picker was empty. The office app now keeps the list complete
 // (new jobs, jobs sent by FieldBid, new helpers). Finished/paused jobs are left as they are.
-var _wlAaT=null, _wlAaDone={}, WL_BUILD='20261128-1000';
+var _wlAaT=null, _wlAaDone={}, WL_BUILD='20261201-1830';
 function wlAaMissing(){ var out=[], ids=[], i, j; for(i=0;i<helpers.length;i++) if(wlHOn(helpers[i])) ids.push(helpers[i].id);
   for(i=0;i<projects.length;i++){ var p=projects[i]; if((p.status||'active')!=='active') continue;
     var cur=Array.isArray(p.helpers)?p.helpers:[], add=[]; for(j=0;j<ids.length;j++){ if(cur.indexOf(ids[j])<0) add.push(ids[j]); }
@@ -5842,9 +5842,12 @@ function renderProjects(filter){
           if(!d || !(d.cost>0)) return '';
           var desc=String(d.qty+' '+(d.unit||'')+' '+d.label).replace(/"/g,'');
           // already logged from this button? (same project, same description, created by this button)
-          var logged=projectExpenses.some(function(x){ return x.projectId===pid && x.source==='fieldbid-budget' && String(x.desc||'')===desc; });
+          // logged = an expense of this project made by this button, or whose description names this item
+          // (so "1.5 roll smart membrane", edited from "2 roll Smart membrane", still counts)
+          var _lb=String(d.label||'').toLowerCase().trim(), _lg=projectExpenses.filter(function(x){ if(x.projectId!==pid) return false; var xd=String(x.desc||''); return (x.source==='fieldbid-budget'&&xd===desc)||(_lb.length>=3&&xd.toLowerCase().indexOf(_lb)>=0); });
+          var logged=_lg.length>0, _la=_lg.reduce(function(t,x){ return t+(Number(x.amount)||0); },0);
           return '<div class="wl-ct"><span class="wl-ct-txt">Planned $'+d.cost.toFixed(2)+' · $'+(d.unitCost||0).toFixed(2)+'/'+(d.unit||'un')+' with tax</span>'+
-                 (logged?'<span class="wl-chip green">✓ Logged</span>':
+                 (logged?'<span class="wl-chip green">✓ Logged'+(Math.abs(_la-d.cost)>0.009?' $'+_la.toFixed(2):'')+'</span>':
                  '<button type="button" class="wl-ct-btn" data-pid="'+pid+'" data-desc="'+desc+'" data-amt="'+d.cost+'" onclick="addMatExpense(this.dataset.pid,this.dataset.desc,this.dataset.amt)">Log expense</button>')+
                  '</div>';
         }
@@ -5900,6 +5903,8 @@ function renderProjects(filter){
       var _d=(e.desc||'').toLowerCase();
       var _kws=['closed cell','closedcell','close cell','c.c.','open cell','opencell','open-cell','o.c.','cellulose','celulose','roxul','mineral wool','rockwool','fiberglass','fiber glass','kraft','unfaced','batt','ignition barrier','ignition bar','intumescent','fire blocking','fireblocking','fire block','dump','disposal','dump run','foam can','foam cans','insulation removal','removal','rigid board','rigid foam','rigidboard','rb2','rb1'];
       var _matched=false;for(var _ki=0;_ki<_kws.length;_ki++){if(_d.indexOf(_kws[_ki])>=0){_matched=true;break;}}
+      if(!_matched&&(e.source==='fieldbid-budget'||/membrane/.test(_d))) _matched=true;
+      if(!_matched){ try{ var _pdet=(p.matBudget&&Array.isArray(p.matBudget.detail))?p.matBudget.detail:[]; for(var _pi=0;_pi<_pdet.length;_pi++){ var _pl=String(_pdet[_pi].label||'').toLowerCase().trim(); if(_pl.length>=3&&_d.indexOf(_pl)>=0){ _matched=true; break; } } }catch(_x){} }   // an item planned in this project's estimate is tracked
       if(!_matched) _matched=/\bcc\b/.test(_d)||/\boc\b/.test(_d)||/\bfg\b/.test(_d)||/r-[0-9]+/.test(_d);
       var _warn=!_matched?'<span style="background:#f59e0b;color:#000;border-radius:4px;padding:1px 5px;font-size:9px;font-weight:800;margin-left:4px">⚠ untracked</span>':'';
       return '<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border);font-size:13px"><div style="flex:1;min-width:0">'+e.desc+_warn+' <span style="color:var(--muted);font-size:11px">'+e.type+' · '+parseLocalDate(e.date).toLocaleDateString()+'</span></div><div style="display:flex;align-items:center;gap:6px;flex-shrink:0"><span style="color:var(--red);font-family:var(--font-d);font-weight:700">'+fmtC(e.amount)+'</span><button data-eid="'+e.id+'" onclick="openEditExpense(this.dataset.eid)" style="background:transparent;border:1px solid var(--border2);border-radius:6px;cursor:pointer;color:var(--muted);font-size:11px;padding:3px 8px;font-family:var(--font-d);font-weight:600">✏️</button><button data-eid="'+e.id+'" onclick="delExpense(this.dataset.eid)" style="background:transparent;border:none;cursor:pointer;color:var(--muted);font-size:16px;padding:2px 4px">✕</button></div></div>';
