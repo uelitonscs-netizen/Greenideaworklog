@@ -1,21 +1,21 @@
-/**
- * WorkLog · Weekly hours e-mail (Google Apps Script)
- *
- * Every Friday around 6:30 PM (New York time) this script reads the week's hours from the WorkLog
- * Firebase and e-mails a report to the Green Idea address: hours per helper, per day,
- * overtime, paid holidays, pay, what was already paid this week and what is left.
- *
- * Same rules as the WorkLog app: week Monday–Sunday, overtime after the Settings threshold
- * (default 40 h) at the Settings multiplier (default 1.5×), paid holiday hours never count
- * toward overtime, salaried people ($0/hr) are listed with hours only.
- *
- * It only READS from Firebase. It never changes hours, payments or anything else.
- *
- * Setup (once): see the steps in the WorkLog chat. In short:
- *   1. Paste this file in a new project at script.google.com (signed in as the Green Idea Google account).
- *   2. Project Settings → Script Properties → add WL_PASSWORD (the WorkLog admin password).
- *   3. Run "setup" once and allow the permissions.
- */
+//
+// WorkLog · Weekly hours e-mail (Google Apps Script)
+//
+// Every Friday around 6:30 PM (New York time) this script reads the week's hours from the WorkLog
+// Firebase and e-mails a report to the Green Idea address: hours per helper, per day,
+// overtime, paid holidays, pay, what was already paid this week and what is left.
+//
+// Same rules as the WorkLog app: week Monday–Sunday, overtime after the Settings threshold
+// (default 40 h) at the Settings multiplier (default 1.5×), paid holiday hours never count
+// toward overtime, salaried people ($0/hr) are listed with hours only.
+//
+// It only READS from Firebase. It never changes hours, payments or anything else.
+//
+// Setup (once): see the steps in the WorkLog chat. In short:
+// 1. Paste this file in a new project at script.google.com (signed in as the Green Idea Google account).
+// 2. Project Settings → Script Properties → add WL_PASSWORD (the WorkLog admin password).
+// 3. Run "setup" once and allow the permissions.
+//
 
 var WL = {
   apiKey: 'AIzaSyBHQWTKirZQZ_ua9chnaLy7lnXi0KDygPA',   // public web key of the WorkLog app (same as in index.html)
@@ -26,7 +26,7 @@ var WL = {
   appUrl: 'https://uelitonscs-netizen.github.io/Greenideaworklog/'
 };
 
-/** Run once: creates the Friday trigger (about 6:30 PM, Google runs it within ±15 min). */
+// Run once: creates the Friday trigger (about 6:30 PM, Google runs it within ±15 min).
 function setup() {
   ScriptApp.getProjectTriggers().forEach(function (t) {
     if (t.getHandlerFunction() === 'sendWeeklyReport') ScriptApp.deleteTrigger(t);
@@ -38,7 +38,7 @@ function setup() {
   sendWeeklyReport();
 }
 
-/** The Friday job. Can also be run by hand from the editor (sends this week's report now). */
+// The Friday job. Can also be run by hand from the editor (sends this week's report now).
 function sendWeeklyReport() {
   var pw = PropertiesService.getScriptProperties().getProperty('WL_PASSWORD');
   if (!pw) throw new Error('Add the Script Property WL_PASSWORD (WorkLog admin password) first.');
@@ -115,14 +115,14 @@ function wlVal_(v) {
 }
 
 // ───────────────────────── Report (same rules as the app) ─────────────────────────
-/** Monday 00:00 → next Monday 00:00, in New York time. */
+// Monday 00:00 → next Monday 00:00, in New York time.
 function wlWeek_(now) {
   var ymd = Utilities.formatDate(now, WL.tz, 'yyyy-MM-dd'), dow = Number(Utilities.formatDate(now, WL.tz, 'u')); // 1=Mon … 7=Sun
   var p = ymd.split('-').map(Number), mon = wlNyMidnight_(p[0], p[1], p[2] - (dow - 1));
   var next = wlNyMidnight_(p[0], p[1], p[2] - (dow - 1) + 7);
   return { start: mon, end: next };
 }
-/** The instant of 00:00 New York time on y-m-d (handles daylight saving). */
+// The instant of 00:00 New York time on y-m-d (handles daylight saving).
 function wlNyMidnight_(y, m, d) {
   var guess = new Date(Date.UTC(y, m - 1, d, 5, 0, 0));   // 00:00 EST = 05:00 UTC
   var h = Number(Utilities.formatDate(guess, WL.tz, 'H'));
