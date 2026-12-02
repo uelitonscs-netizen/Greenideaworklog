@@ -1074,7 +1074,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--green);box-shadow:0 0
 
       <!-- Save button -->
       <button onclick="saveSettings()" class="btn" style="width:100%;padding:14px;font-size:15px;margin-bottom:20px">✓ Save Settings</button>
-      <div id="wl-build" style="text-align:center;font-size:11px;color:var(--muted);font-family:var(--font-m);margin:-8px 0 20px">build v20261202-1100</div>
+      <div id="wl-build" style="text-align:center;font-size:11px;color:var(--muted);font-family:var(--font-m);margin:-8px 0 20px">build v20261202-1200</div>
     </div>
 
     <!-- PROJECTS -->
@@ -2671,7 +2671,7 @@ window.wlHelperListen=wlHelperListen;
 // Every helper sees every ACTIVE job. A helper only loads the jobs where he is on the list, and there was
 // no screen to put him there — so the helper's job picker was empty. The office app now keeps the list complete
 // (new jobs, jobs sent by FieldBid, new helpers). Finished/paused jobs are left as they are.
-var _wlAaT=null, _wlAaDone={}, WL_BUILD='20261202-1100';
+var _wlAaT=null, _wlAaDone={}, WL_BUILD='20261202-1200';
 function wlAaMissing(){ var out=[], ids=[], i, j; for(i=0;i<helpers.length;i++) if(wlHOn(helpers[i])) ids.push(helpers[i].id);
   for(i=0;i<projects.length;i++){ var p=projects[i]; if((p.status||'active')!=='active') continue;
     var cur=Array.isArray(p.helpers)?p.helpers:[], add=[]; for(j=0;j<ids.length;j++){ if(cur.indexOf(ids[j])<0) add.push(ids[j]); }
@@ -6062,9 +6062,44 @@ function saveExpense(pid){
   var _ex={projectId:pid,desc:desc,amount:amount,type:type,date:date,createdAt:new Date().toISOString()}; if(typeof _wlMg!=='undefined'&&_wlMg.on) _ex.addedBy=_wlMg.name||_wlMg.email;   // the partner's expenses carry his name
   db.collection('projectExpenses').add(_ex).catch(function(e){ showToast('Not saved: '+((e&&e.code)||e),'err'); });
   document.getElementById('exd-'+pid).value=''; document.getElementById('exa-'+pid).value=''; if(window.pbReset) pbReset(pid);
+  wlExpDraftClear(pid);
   showToast('Expense added!');
 }
 window.saveExpense=saveExpense;
+
+// ── EXPENSE DRAFT: what is typed in "+ Add Expense" is kept on this phone until Save Expense or Discard,
+// so leaving the app (or the screen redrawing) never loses it. One draft per project; older than 14 days is dropped. ──
+function wlExpDraftKey(pid){ return 'wl_expdraft_'+pid; }
+function wlExpDraftGet(pid){ try{ var d=JSON.parse(localStorage.getItem(wlExpDraftKey(pid))||'null'); if(d&&d.at&&Date.now()-d.at>14*86400000){ localStorage.removeItem(wlExpDraftKey(pid)); return null; } return d; }catch(e){ return null; } }
+function wlExpDraftClear(pid){ try{ localStorage.removeItem(wlExpDraftKey(pid)); }catch(e){} var n=document.getElementById('exdr-'+pid); if(n) n.remove(); }
+function wlExpDraftSave(pid){ var g=function(x){ var el=document.getElementById(x+pid); return el?el.value:''; };
+  var d={d:g('exd-'),a:g('exa-'),t:g('ext-'),dt:g('exdt-'),at:Date.now()};
+  try{ if(!String(d.d).trim()&&!String(d.a).trim()) localStorage.removeItem(wlExpDraftKey(pid)); else localStorage.setItem(wlExpDraftKey(pid),JSON.stringify(d)); }catch(e){} }
+function wlExpDraftDiscard(pid){ wlExpDraftClear(pid); ['exd-','exa-'].forEach(function(x){ var el=document.getElementById(x+pid); if(el) el.value=''; }); try{ if(window.pbReset) pbReset(pid); }catch(e){} var h=document.getElementById('exh-'+pid); if(h) h.style.display='none'; }
+window.wlExpDraftDiscard=wlExpDraftDiscard;
+function wlExpDraftRestoreAll(){
+  document.querySelectorAll('[id^="expf-"]').forEach(function(f){ var pid=f.id.slice(5), d=wlExpDraftGet(pid); if(!d) return;
+    var de=document.getElementById('exd-'+pid), ae=document.getElementById('exa-'+pid), te=document.getElementById('ext-'+pid), dte=document.getElementById('exdt-'+pid);
+    if(!de||!ae) return;
+    if(de.value||ae.value) return;   // already showing (being typed now)
+    de.value=d.d||''; if(te&&d.t) te.value=d.t; if(dte&&d.dt) dte.value=d.dt;
+    try{ if(d.d&&window.pbOnInput) pbOnInput({target:de}); }catch(e){}
+    ae.value=d.a||'';   // the amount typed wins over the price suggestion
+    f.style.display='block';
+    if(!document.getElementById('exdr-'+pid)){ var n=document.createElement('div'); n.id='exdr-'+pid; n.style.cssText='font-size:11.5px;color:#92400e;background:#fef3c7;border-radius:7px;padding:6px 9px;margin-bottom:8px';
+      n.innerHTML='✏️ Draft not saved yet — finish it and tap <b>Save Expense</b>. <a href="#" data-pid="'+wlEsc(pid)+'" onclick="wlExpDraftDiscard(this.dataset.pid);return false" style="color:#92400e;font-weight:700">Discard</a>';
+      f.insertBefore(n,f.firstChild); }
+  }); }
+(function(){
+  function hit(t){ return t&&t.id&&/^(exd|exa|ext|exdt)-/.test(t.id); }
+  function pidOf(t){ return t.id.replace(/^(exd|exa|ext|exdt)-/,''); }
+  document.addEventListener('input',function(e){ if(hit(e.target)) wlExpDraftSave(pidOf(e.target)); },true);
+  document.addEventListener('change',function(e){ if(hit(e.target)) wlExpDraftSave(pidOf(e.target)); },true);
+  // the projects list is redrawn when data arrives: put the draft back each time
+  var _q=false; function later(){ if(_q) return; _q=true; setTimeout(function(){ _q=false; try{ wlExpDraftRestoreAll(); }catch(e){} },0); }
+  function watch(){ var L=document.getElementById('projects-list'); if(!L){ setTimeout(watch,500); return; } new MutationObserver(later).observe(L,{childList:true,subtree:true}); later(); }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',watch); else watch();
+})();
 
 function delExpense(id){ var x=projectExpenses.find(function(y){return y.id===id;}); if(!x) return; var p=projects.find(function(y){return y.id===x.projectId;}); wlSafeDel('projectExpenses',id,'Delete this expense?',['<b>'+wlEsc(x.desc||x.type||'Expense')+'</b>'+(p?' · '+wlEsc(p.name):''),wlEsc(x.date||''),'<b>'+fmtC(Number(x.amount)||0)+'</b>'],'Expense deleted'); }
 window.delExpense=delExpense;
