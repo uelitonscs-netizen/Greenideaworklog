@@ -9,7 +9,12 @@
 // (default 40 h) at the Settings multiplier (default 1.5×), paid holiday hours never count
 // toward overtime, salaried people ($0/hr) are listed with hours only.
 //
-// It only READS from Firebase. It never changes hours, payments or anything else.
+// It only READS from Firebase (the single write is the "last backup" date in wl_config/backupInfo).
+// It never changes hours, payments or anything else.
+//
+// Also: every Sunday around 2 AM it saves a full backup of the WorkLog data (same file as
+// Settings → Data backup → Download) in the Google Drive folder "WorkLog backups", keeping the
+// last 12. The app's "Restore from a backup file" reads these files.
 //
 // Setup (once): see the steps in the WorkLog chat. In short:
 // 1. Paste this file in a new project at script.google.com (signed in as the Green Idea Google account).
@@ -23,19 +28,28 @@ var WL = {
   adminEmail: 'greenideainsulation@gmail.com',          // WorkLog admin login
   sendTo: 'greenideainsulation@gmail.com',              // who receives the report (comma-separated for more)
   tz: 'America/New_York',
+  backupFolder: 'WorkLog backups',
+  backupKeep: 12,
+  backupCollections: ['helpers', 'entries', 'payments', 'advances', 'absences', 'projects', 'projectExpenses', 'projectPhotos',
+    'projectHistory', 'wl_config', 'fieldbid', 'helperReports', 'managers', 'hoursLog', 'woPhotos'],
   appUrl: 'https://uelitonscs-netizen.github.io/Greenideaworklog/'
 };
 
-// Run once: creates the Friday trigger (about 6:30 PM, Google runs it within ±15 min).
+// Run once: creates the Friday e-mail trigger (about 6:30 PM, Google runs it within ±15 min)
+// and the Sunday backup trigger (about 2 AM), then saves a first backup in Drive right away.
 function setup() {
   ScriptApp.getProjectTriggers().forEach(function (t) {
-    if (t.getHandlerFunction() === 'sendWeeklyReport') ScriptApp.deleteTrigger(t);
+    var f = t.getHandlerFunction();
+    if (f === 'sendWeeklyReport' || f === 'backupToDrive') ScriptApp.deleteTrigger(t);
   });
   ScriptApp.newTrigger('sendWeeklyReport').timeBased()
     .onWeekDay(ScriptApp.WeekDay.FRIDAY).atHour(18).nearMinute(30)
     .inTimezone(WL.tz).create();
-  Logger.log('Friday 6:30 PM trigger created. Sending a test report now…');
-  sendWeeklyReport();
+  ScriptApp.newTrigger('backupToDrive').timeBased()
+    .onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(2).nearMinute(0)
+    .inTimezone(WL.tz).create();
+  Logger.log('Triggers created: Friday 6:30 PM e-mail, Sunday 2 AM backup. Saving a first backup now…');
+  backupToDrive();
 }
 
 // The Friday job. Can also be run by hand from the editor (sends this week's report now).
@@ -57,7 +71,88 @@ function sendWeeklyReport() {
   Logger.log('Sent: ' + rep.subject);
 }
 
-// ───────────────────────── Firebase (REST, read only) ─────────────────────────
+// The Sunday job. Can also be run by hand (saves a backup now).
+// Reads every collection (read only), writes one JSON file to Drive, keeps the newest WL.backupKeep files,
+// and records the date in wl_config/backupInfo so the app's "backup" reminder knows it was done.
+// If it fails, an e-mail says so (nothing in Firebase is changed).
+function backupToDrive() {
+  try {
+    var pw = PropertiesService.getScriptProperties().getProperty('WL_PASSWORD');
+    if (!pw) throw new Error('Add the Script Property WL_PASSWORD (WorkLog admin password) first.');
+    var token = wlSignIn_(WL.adminEmail, pw);
+    var out = wlBuildBackup_(token);
+    var name = 'worklog-backup-' + Utilities.formatDate(new Date(), WL.tz, 'yyyy-MM-dd-HHmm') + '.json';
+    var folder = wlFolder_();
+    folder.createFile(name, JSON.stringify(out), 'application/json');
+    wlPrune_(folder);
+    try { wlMarkBackup_(token, out.createdAt); } catch (e) { Logger.log('Backup saved, reminder date not updated: ' + e); }
+    var total = 0; Object.keys(out.counts).forEach(function (k) { total += out.counts[k]; });
+    var failed = Object.keys(out.failed);
+    Logger.log('Backup saved: ' + name + ' · ' + total + ' records' + (failed.length ? ' · could not read: ' + failed.join(', ') : ''));
+    if (failed.length) GmailApp.sendEmail(WL.sendTo, 'WorkLog backup: some data could not be read',
+      'The Sunday backup was saved in Drive (' + WL.backupFolder + '/' + name + '), but these parts could not be read:\n\n' +
+      failed.map(function (k) { return k + ': ' + out.failed[k]; }).join('\n'), { name: 'WorkLog' });
+    return name;
+  } catch (e) {
+    GmailApp.sendEmail(WL.sendTo, '⚠️ WorkLog backup failed',
+      'The automatic Sunday backup did not run:\n\n' + e + '\n\nNothing was changed. You can make a backup in the app: Settings → Data backup → Download.', { name: 'WorkLog' });
+    throw e;
+  }
+}
+// Same file format as the app (Settings → Data backup): {format:'wl-backup-v1', collections:{name:[{id,data}]}}
+function wlBuildBackup_(token) {
+  var out = { app: 'GreenIdea WorkLog + FieldBid', format: 'wl-backup-v1', createdAt: new Date().toISOString(), source: 'google-drive-auto', counts: {}, failed: {}, collections: {} };
+  WL.backupCollections.forEach(function (col) {
+    try {
+      var docs = [], page = '', size = /photo/i.test(col) ? 25 : 300;   // photo documents are large: smaller pages
+      do {
+        var j = wlFetch_(wlBase_() + '/' + col + '?pageSize=' + size + (page ? '&pageToken=' + encodeURIComponent(page) : ''), { headers: wlAuth_(token) });
+        (j.documents || []).forEach(function (d) {
+          docs.push({ id: String(d.name || '').split('/').pop(), data: wlPlain_({ mapValue: { fields: d.fields || {} } }) });
+        });
+        page = j.nextPageToken || '';
+      } while (page);
+      out.collections[col] = docs; out.counts[col] = docs.length;
+    } catch (e) { out.failed[col] = String(e && e.message || e); }
+  });
+  return out;
+}
+// Firestore value → the app's backup form (timestamps as {__ts: ISO}, like the app's own backup)
+function wlPlain_(v) {
+  if (!v) return null;
+  if ('stringValue' in v) return v.stringValue;
+  if ('integerValue' in v) return Number(v.integerValue);
+  if ('doubleValue' in v) return Number(v.doubleValue);
+  if ('booleanValue' in v) return v.booleanValue;
+  if ('timestampValue' in v) return { __ts: new Date(v.timestampValue).toISOString() };
+  if ('nullValue' in v) return null;
+  if ('geoPointValue' in v) return { latitude: v.geoPointValue.latitude || 0, longitude: v.geoPointValue.longitude || 0 };
+  if ('referenceValue' in v) return v.referenceValue;
+  if ('bytesValue' in v) return v.bytesValue;
+  if ('arrayValue' in v) return (v.arrayValue.values || []).map(wlPlain_);
+  if ('mapValue' in v) { var o = {}, f = v.mapValue.fields || {}; Object.keys(f).forEach(function (k) { o[k] = wlPlain_(f[k]); }); return o; }
+  return null;
+}
+function wlFolder_() {
+  var it = DriveApp.getFoldersByName(WL.backupFolder);
+  return it.hasNext() ? it.next() : DriveApp.createFolder(WL.backupFolder);
+}
+// keep the newest WL.backupKeep backup files in the folder; older ones go to the Drive trash (recoverable for 30 days)
+function wlPrune_(folder) {
+  var files = [], it = folder.getFiles();
+  while (it.hasNext()) { var f = it.next(); if (/^worklog-backup-.*\.json$/.test(f.getName())) files.push(f); }
+  files.sort(function (a, b) { return b.getDateCreated() - a.getDateCreated(); });
+  files.slice(WL.backupKeep).forEach(function (f) { f.setTrashed(true); });
+}
+// the only write: the date of the last backup, used by the app's Dashboard reminder
+function wlMarkBackup_(token, at) {
+  wlFetch_(wlBase_() + '/wl_config/backupInfo?updateMask.fieldPaths=at&updateMask.fieldPaths=by', {
+    method: 'patch', contentType: 'application/json', headers: wlAuth_(token),
+    payload: JSON.stringify({ fields: { at: { stringValue: at }, by: { stringValue: 'google-drive-auto' } } })
+  });
+}
+
+// ───────────────────────── Firebase (REST) ─────────────────────────
 function wlFetch_(url, opt) {
   opt = opt || {};
   opt.muteHttpExceptions = true;

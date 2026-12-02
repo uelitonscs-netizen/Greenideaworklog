@@ -1074,7 +1074,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--green);box-shadow:0 0
 
       <!-- Save button -->
       <button onclick="saveSettings()" class="btn" style="width:100%;padding:14px;font-size:15px;margin-bottom:20px">✓ Save Settings</button>
-      <div id="wl-build" style="text-align:center;font-size:11px;color:var(--muted);font-family:var(--font-m);margin:-8px 0 20px">build v20261201-1900</div>
+      <div id="wl-build" style="text-align:center;font-size:11px;color:var(--muted);font-family:var(--font-m);margin:-8px 0 20px">build v20261202-1100</div>
     </div>
 
     <!-- PROJECTS -->
@@ -2671,7 +2671,7 @@ window.wlHelperListen=wlHelperListen;
 // Every helper sees every ACTIVE job. A helper only loads the jobs where he is on the list, and there was
 // no screen to put him there — so the helper's job picker was empty. The office app now keeps the list complete
 // (new jobs, jobs sent by FieldBid, new helpers). Finished/paused jobs are left as they are.
-var _wlAaT=null, _wlAaDone={}, WL_BUILD='20261201-1900';
+var _wlAaT=null, _wlAaDone={}, WL_BUILD='20261202-1100';
 function wlAaMissing(){ var out=[], ids=[], i, j; for(i=0;i<helpers.length;i++) if(wlHOn(helpers[i])) ids.push(helpers[i].id);
   for(i=0;i<projects.length;i++){ var p=projects[i]; if((p.status||'active')!=='active') continue;
     var cur=Array.isArray(p.helpers)?p.helpers:[], add=[]; for(j=0;j<ids.length;j++){ if(cur.indexOf(ids[j])<0) add.push(ids[j]); }
@@ -4597,7 +4597,9 @@ function renderEntriesList(){
   var lblEl=document.getElementById('entries-week-lbl');
   if(lblEl) lblEl.textContent=range.lbl;
   var ents=entries.filter(function(e){return e.endTime&&new Date(e.startTime)>=range.start&&new Date(e.startTime)<=range.end;});
-  if(!ents.length){el.innerHTML='<div style="color:var(--muted);text-align:center;padding:40px">No entries in this period.</div>'; return;}
+  // absences (Helpers → Absences & Days Off) of the period: shown on their day, no hours
+  var _absR=(absences||[]).filter(function(a){ if(!a||!a.date) return false; var d=parseLocalDate(a.date); return d>=new Date(range.start.getFullYear(),range.start.getMonth(),range.start.getDate())&&d<=range.end; });
+  if(!ents.length&&!_absR.length){el.innerHTML='<div style="color:var(--muted);text-align:center;padding:40px">No entries in this period.</div>'; return;}
 
   // Group by helper
   var grouped={};
@@ -4606,8 +4608,8 @@ function renderEntriesList(){
 
   var html='';
   helpers.forEach(function(h){
-    var hEnts=grouped[h.id]||[];
-    if(!hEnts.length) return;
+    var hEnts=grouped[h.id]||[], hAbs=_absR.filter(function(a){ return a.helperId===h.id; });
+    if(!hEnts.length&&!hAbs.length) return;
     var totalM=hEnts.reduce(function(s,e){return s+gMin(e);},0);
     // Pay with overtime (same as Summary / project labor): OT is assigned per week, in order.
     var totalPay=0, totalOT=0;
@@ -4621,7 +4623,7 @@ function renderEntriesList(){
     html+='<div style="width:38px;height:38px;border-radius:50%;background:'+avatarColor+';display:flex;align-items:center;justify-content:center;font-family:var(--font-d);font-weight:800;font-size:13px;color:#fff;flex-shrink:0">'+initials+'</div>';
     html+='<div style="flex:1"><div style="font-family:var(--font-d);font-weight:800;font-size:14px">'+h.name+'</div>';
     var _days={}; hEnts.forEach(function(e){ _days[localDateStr(new Date(e.startTime))]=1; }); var _nd=Object.keys(_days).length;
-    html+='<div style="font-size:11px;color:var(--muted)">'+_nd+' day'+(_nd!==1?'s':'')+(_nd!==hEnts.length?' · '+hEnts.length+' entries':'')+' · '+fmtD(totalM)+' · '+fmtC(totalPay)+(totalOT>0?' · <span style="color:#d97706;font-weight:700">⚡ '+fmtD(totalOT)+' OT</span>':'')+'</div></div>';
+    html+='<div style="font-size:11px;color:var(--muted)">'+(hEnts.length?_nd+' day'+(_nd!==1?'s':'')+(_nd!==hEnts.length?' · '+hEnts.length+' entries':'')+' · '+fmtD(totalM)+' · '+fmtC(totalPay):'No hours')+(hAbs.length?' · <span style="color:#b91c1c;font-weight:700">'+hAbs.length+' absence'+(hAbs.length>1?'s':'')+'</span>':'')+(totalOT>0?' · <span style="color:#d97706;font-weight:700">⚡ '+fmtD(totalOT)+' OT</span>':'')+'</div></div>';
     html+='<span id="hent-arrow-'+h.id+'" style="color:var(--muted);font-size:16px">▼</span>';
     html+='</div>';
 
@@ -4674,8 +4676,13 @@ function renderEntriesList(){
     // One line per DAY: a day with two or more jobs shows the day total and opens the jobs (each stays its own record for the project's labor)
     var byDay={}, dayKeys=[];
     hEnts.forEach(function(e){ var k=localDateStr(new Date(e.startTime)); if(!byDay[k]){ byDay[k]=[]; dayKeys.push(k); } byDay[k].push(e); });
+    var absByDay={}; hAbs.forEach(function(a){ (absByDay[a.date]=absByDay[a.date]||[]).push(a); if(!byDay[a.date]){ byDay[a.date]=[]; dayKeys.push(a.date); } });
     dayKeys.sort(function(x,y){ return x<y?1:-1; });
     dayKeys.forEach(function(k){ var L=byDay[k].sort(function(x,y){ return new Date(x.startTime)-new Date(y.startTime); });
+      (absByDay[k]||[]).forEach(function(a){   // absence card: the day, the type and the note (no hours, no pay)
+        html+='<div style="padding:12px 16px;border-bottom:1px solid var(--border);background:#fef2f2"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><div style="font-size:12px;font-weight:700">'+parseLocalDate(a.date).toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})+'</div><div style="font-size:12px;font-weight:800;color:#b91c1c">'+wlEsc((typeof absLabels!=='undefined'&&absLabels[a.type])||a.type||'Absent')+'</div></div>'+
+          (a.note?'<div style="font-size:12.5px;color:#7f1d1d;margin-top:4px">'+wlEsc(a.note)+'</div>':'')+'<div style="font-size:11px;color:var(--muted);margin-top:2px">No hours · from Helpers → Absences</div></div>'; });
+      if(!L.length) return;
       if(L.length===1){ wlEntCard(L[0]); return; }
       var dm=L.reduce(function(t,e){ return t+gMin(e); },0), did='wlday-'+h.id+'-'+k, open=!!(window._wlDayOpen&&window._wlDayOpen[did]);
       var jobs=[], seen={}; L.forEach(function(e){ var pj=null; try{ pj=wlProjOf(e); }catch(x){} var nm=pj?pj.name:'No project', ad=(pj&&pj.desc)?pj.desc:''; var key=nm+'|'+ad; if(!seen[key]){ seen[key]=1; jobs.push({nm:nm,ad:ad}); } });
@@ -6542,9 +6549,9 @@ window.renderQR = renderQR;
 // ── FULL DATA BACKUP (read-only) ────────────────────────────────
 // Reads every Firestore collection the apps use and downloads one JSON file.
 // It never writes to Firestore. Timestamps are tagged so a restore can rebuild them.
-var WL_BACKUP_COLLECTIONS=['helpers','entries','payments','advances','absences','projects','projectExpenses','projectPhotos','projectHistory','wl_config','fieldbid'];
+var WL_BACKUP_COLLECTIONS=['helpers','entries','payments','advances','absences','projects','projectExpenses','projectPhotos','projectHistory','wl_config','fieldbid','helperReports','managers','hoursLog','woPhotos'];
 var _wlBackupRunning=false, _wlRestoreRunning=false, _wlRestoreData=null;
-var WL_BACKUP_LABELS={helpers:'Helpers and rates',entries:'Time entries (hours)',payments:'Payments',advances:'Advances',absences:'Absences',projects:'Projects',projectExpenses:'Project expenses',projectPhotos:'Project photos',projectHistory:'Project history',wl_config:'Settings',fieldbid:'FieldBid app (estimates, prices, photos)'};
+var WL_BACKUP_LABELS={helpers:'Helpers and rates',entries:'Time entries (hours)',payments:'Payments',advances:'Advances',absences:'Absences',projects:'Projects',projectExpenses:'Project expenses',projectPhotos:'Project photos',projectHistory:'Project history',wl_config:'Settings',fieldbid:'FieldBid app (estimates, prices, photos)',helperReports:'Crew daily reports',managers:'Partner access',hoursLog:'Hours change log',woPhotos:'Work order photos'};
 function wlBkPlain(v){
   if(v===null||v===undefined) return v;
   if(typeof v.toDate==='function'&&typeof v.seconds==='number') return {__ts:v.toDate().toISOString()};
