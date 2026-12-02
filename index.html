@@ -1074,7 +1074,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--green);box-shadow:0 0
 
       <!-- Save button -->
       <button onclick="saveSettings()" class="btn" style="width:100%;padding:14px;font-size:15px;margin-bottom:20px">✓ Save Settings</button>
-      <div id="wl-build" style="text-align:center;font-size:11px;color:var(--muted);font-family:var(--font-m);margin:-8px 0 20px">build v20261201-1900</div>
+      <div id="wl-build" style="text-align:center;font-size:11px;color:var(--muted);font-family:var(--font-m);margin:-8px 0 20px">build v20261202-1000</div>
     </div>
 
     <!-- PROJECTS -->
@@ -2671,7 +2671,7 @@ window.wlHelperListen=wlHelperListen;
 // Every helper sees every ACTIVE job. A helper only loads the jobs where he is on the list, and there was
 // no screen to put him there — so the helper's job picker was empty. The office app now keeps the list complete
 // (new jobs, jobs sent by FieldBid, new helpers). Finished/paused jobs are left as they are.
-var _wlAaT=null, _wlAaDone={}, WL_BUILD='20261201-1900';
+var _wlAaT=null, _wlAaDone={}, WL_BUILD='20261202-1000';
 function wlAaMissing(){ var out=[], ids=[], i, j; for(i=0;i<helpers.length;i++) if(wlHOn(helpers[i])) ids.push(helpers[i].id);
   for(i=0;i<projects.length;i++){ var p=projects[i]; if((p.status||'active')!=='active') continue;
     var cur=Array.isArray(p.helpers)?p.helpers:[], add=[]; for(j=0;j<ids.length;j++){ if(cur.indexOf(ids[j])<0) add.push(ids[j]); }
@@ -6542,9 +6542,9 @@ window.renderQR = renderQR;
 // ── FULL DATA BACKUP (read-only) ────────────────────────────────
 // Reads every Firestore collection the apps use and downloads one JSON file.
 // It never writes to Firestore. Timestamps are tagged so a restore can rebuild them.
-var WL_BACKUP_COLLECTIONS=['helpers','entries','payments','advances','absences','projects','projectExpenses','projectPhotos','projectHistory','wl_config','fieldbid'];
+var WL_BACKUP_COLLECTIONS=['helpers','entries','payments','advances','absences','projects','projectExpenses','projectPhotos','projectHistory','wl_config','fieldbid','helperReports','managers','hoursLog','woPhotos'];
 var _wlBackupRunning=false, _wlRestoreRunning=false, _wlRestoreData=null;
-var WL_BACKUP_LABELS={helpers:'Helpers and rates',entries:'Time entries (hours)',payments:'Payments',advances:'Advances',absences:'Absences',projects:'Projects',projectExpenses:'Project expenses',projectPhotos:'Project photos',projectHistory:'Project history',wl_config:'Settings',fieldbid:'FieldBid app (estimates, prices, photos)'};
+var WL_BACKUP_LABELS={helpers:'Helpers and rates',entries:'Time entries (hours)',payments:'Payments',advances:'Advances',absences:'Absences',projects:'Projects',projectExpenses:'Project expenses',projectPhotos:'Project photos',projectHistory:'Project history',wl_config:'Settings',fieldbid:'FieldBid app (estimates, prices, photos)',helperReports:'Crew daily reports',managers:'Partner access',hoursLog:'Hours change log',woPhotos:'Work order photos'};
 function wlBkPlain(v){
   if(v===null||v===undefined) return v;
   if(typeof v.toDate==='function'&&typeof v.seconds==='number') return {__ts:v.toDate().toISOString()};
