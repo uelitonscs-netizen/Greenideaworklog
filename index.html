@@ -1074,7 +1074,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--green);box-shadow:0 0
 
       <!-- Save button -->
       <button onclick="saveSettings()" class="btn" style="width:100%;padding:14px;font-size:15px;margin-bottom:20px">✓ Save Settings</button>
-      <div id="wl-build" style="text-align:center;font-size:11px;color:var(--muted);font-family:var(--font-m);margin:-8px 0 20px">build v20261202-1200</div>
+      <div id="wl-build" style="text-align:center;font-size:11px;color:var(--muted);font-family:var(--font-m);margin:-8px 0 20px">build v20261204-1800</div>
     </div>
 
     <!-- PROJECTS -->
@@ -2671,7 +2671,7 @@ window.wlHelperListen=wlHelperListen;
 // Every helper sees every ACTIVE job. A helper only loads the jobs where he is on the list, and there was
 // no screen to put him there — so the helper's job picker was empty. The office app now keeps the list complete
 // (new jobs, jobs sent by FieldBid, new helpers). Finished/paused jobs are left as they are.
-var _wlAaT=null, _wlAaDone={}, WL_BUILD='20261202-1200';
+var _wlAaT=null, _wlAaDone={}, WL_BUILD='20261204-1800';
 function wlAaMissing(){ var out=[], ids=[], i, j; for(i=0;i<helpers.length;i++) if(wlHOn(helpers[i])) ids.push(helpers[i].id);
   for(i=0;i<projects.length;i++){ var p=projects[i]; if((p.status||'active')!=='active') continue;
     var cur=Array.isArray(p.helpers)?p.helpers:[], add=[]; for(j=0;j<ids.length;j++){ if(cur.indexOf(ids[j])<0) add.push(ids[j]); }
@@ -5167,6 +5167,39 @@ function wlHrsPdfOpen(){
   document.getElementById('modal-hrs-pdf').classList.add('open');
 }
 window.wlHrsPdfOpen=wlHrsPdfOpen;
+// "📤 Share" for a report window: turns the page into a real PDF on the phone (html2canvas + jsPDF) and opens
+// the phone's share sheet (WhatsApp, e-mail…). The app fetches the two libraries (the service worker keeps them
+// for next time) and hands their code to the report window. Where files cannot be shared, the PDF is downloaded.
+var WL_PDF_LIBS=['https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js','https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'], _wlPdfLibP=null;
+function wlPdfLibs(){ if(!_wlPdfLibP) _wlPdfLibP=Promise.all(WL_PDF_LIBS.map(function(u){ return fetch(u).then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.text(); }); })).catch(function(e){ _wlPdfLibP=null; throw e; }); return _wlPdfLibP; }
+window.wlPdfLibs=wlPdfLibs;
+function wlPdfShareHtml(fname){
+  var js="(function(){var F="+JSON.stringify(String(fname||'report').replace(/[^\w.-]+/g,'_')+'.pdf')+",U="+JSON.stringify(WL_PDF_LIBS)+",ready=null;"+
+  "function L(u){return new Promise(function(ok,no){var s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=function(){no(new Error('no internet'))};document.head.appendChild(s);});}"+
+  "function libs(){if(window.html2canvas&&window.jspdf)return Promise.resolve();var o=null;try{o=window.opener}catch(e){}"+
+  "var p=(o&&o.wlPdfLibs)?o.wlPdfLibs().then(function(c){c.forEach(function(t){var s=document.createElement('script');s.text=t;document.head.appendChild(s);});if(!(window.html2canvas&&window.jspdf))throw 0;}):Promise.reject(0);"+
+  "return p.catch(function(){return L(U[0]).then(function(){return L(U[1]);});});}"+
+  "function make(){var J=new window.jspdf.jsPDF({unit:'pt',format:'letter'}),PW=J.internal.pageSize.getWidth(),PH=J.internal.pageSize.getHeight(),M=18,first=true,blocks=[],cur=[];"+
+  "Array.prototype.forEach.call(document.body.children,function(el){if(el.tagName==='SCRIPT'||el.classList.contains('wl-nopdf'))return;if(el.classList.contains('pb')&&cur.length){blocks.push(cur);cur=[];}cur.push(el);});if(cur.length)blocks.push(cur);"+
+  "var chain=Promise.resolve();blocks.forEach(function(els){chain=chain.then(function(){var w=document.createElement('div');w.style.cssText='position:absolute;left:0;top:0;width:760px;background:#fff';"+
+  "var ph=[];els.forEach(function(e){var m=document.createComment('p');e.parentNode.insertBefore(m,e);ph.push([m,e]);w.appendChild(e);});document.body.appendChild(w);"+
+  "var back=function(){ph.forEach(function(x){x[0].parentNode.insertBefore(x[1],x[0]);x[0].parentNode.removeChild(x[0]);});w.parentNode.removeChild(w);};"+
+  "return window.html2canvas(w,{scale:1.6,backgroundColor:'#fff',windowWidth:760}).then(function(c){back();"+
+  "var iw=PW-2*M,sc=iw/c.width,sliceH=Math.floor((PH-2*M)/sc),y=0;while(y<c.height){var h=Math.min(sliceH,c.height-y),k=document.createElement('canvas');k.width=c.width;k.height=h;k.getContext('2d').drawImage(c,0,y,c.width,h,0,0,c.width,h);"+
+  "if(!first)J.addPage();first=false;J.addImage(k.toDataURL('image/jpeg',0.86),'JPEG',M,M,iw,h*sc);y+=h;}},function(e){back();throw e;});});});"+
+  "return chain.then(function(){return new File([J.output('blob')],F,{type:'application/pdf'});});}"+
+  "function canFiles(f){try{return !!(navigator.canShare&&navigator.canShare({files:[f]}));}catch(e){return false;}}"+
+  "function save(f){var a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=F;document.body.appendChild(a);a.click();a.parentNode.removeChild(a);alert('PDF saved in Downloads: '+F);}"+
+  "window.wlShare=function(btn){if(btn.disabled)return;"+
+  "if(ready){var f=ready;navigator.share({files:[f],title:F}).catch(function(e){if(e&&e.name==='AbortError')return;save(f);});return;}"+
+  "var t=btn.textContent;btn.disabled=true;btn.textContent='Making PDF…';var bs=document.querySelectorAll('.wl-nopdf');bs.forEach(function(b){b.style.visibility='hidden'});"+
+  "libs().then(make).then(function(f){bs.forEach(function(b){b.style.visibility=''});btn.disabled=false;"+
+  "if(!canFiles(f)){btn.textContent=t;save(f);return;}"+
+  "ready=f;btn.textContent='📤 Send PDF';btn.style.background='#ea580c';"+
+  "return navigator.share({files:[f],title:F}).catch(function(e){/* the phone may ask for one more tap: the button now sends it */});})"+
+  ".catch(function(e){bs.forEach(function(b){b.style.visibility=''});btn.disabled=false;btn.textContent=t;alert('Could not make the PDF ('+(e&&e.message||e)+'). Check the internet, or use Print / PDF.');});};})();";
+  return '<button class="wl-nopdf" onclick="wlShare(this)" style="position:fixed;bottom:18px;right:172px;background:#16a34a;color:#fff;border:none;border-radius:24px;padding:12px 18px;font-weight:700;font-size:14px;box-shadow:0 6px 18px rgba(0,0,0,.25);z-index:9">📤 Share</button><script>'+js+'<\/script>';
+}
 function wlHrsPdf(hid){
   var range=getSumRange(sumPeriod), list=hid?helpers.filter(function(h){return h.id===hid;}):helpers.filter(function(h){ return periodMin(h.id,range.s,range.e)>0; });
   if(!list.length){ showToast('Nothing to export','err'); return; }
@@ -5213,7 +5246,7 @@ function wlHrsPdf(hid){
     '.sig{display:flex;gap:30px;margin:34px 0 6px}.sig div{flex:1;border-top:1px solid #999;padding-top:4px;color:#888;font-size:10px}.sig div:last-child{flex:0 0 140px}'+
     '.ft{margin:18px 22px 0;padding:8px 0 16px;border-top:1px solid #ddd;font-size:10px;color:#888;display:flex;justify-content:space-between}'+
     '@media print{button{display:none}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}tr{break-inside:avoid}}</style></head><body>'+
-    '<button onclick="window.print()" style="position:fixed;bottom:18px;right:18px;background:#2563eb;color:#fff;border:none;border-radius:24px;padding:12px 20px;font-weight:700;font-size:14px;box-shadow:0 6px 18px rgba(0,0,0,.25);z-index:9">🖨️ Print / PDF</button>'+
+    '<button class="wl-nopdf" onclick="window.print()" style="position:fixed;bottom:18px;right:18px;background:#2563eb;color:#fff;border:none;border-radius:24px;padding:12px 20px;font-weight:700;font-size:14px;box-shadow:0 6px 18px rgba(0,0,0,.25);z-index:9">🖨️ Print / PDF</button>'+wlPdfShareHtml('hours-'+title)+
     '<div class="hd"><div><h1>Green Idea Insulation</h1><small>DETAILED HOURS REPORT</small></div><div class="rt">238 Webster Street #3 · Worcester, MA 01603<br>774-578-7186 | 508-579-0762</div></div>'+
     '<div class="ttl"><h2>'+wlEsc(title)+'</h2><div>'+(range.s.getFullYear()>2000?range.s.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})+' – '+new Date(Math.min(range.e,Date.now())).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})+' · ':'')+'generated '+new Date().toLocaleString('en-US',{month:'long',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'})+'</div></div>'+
     ov+sections+
