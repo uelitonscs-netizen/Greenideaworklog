@@ -1074,7 +1074,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--green);box-shadow:0 0
 
       <!-- Save button -->
       <button onclick="saveSettings()" class="btn" style="width:100%;padding:14px;font-size:15px;margin-bottom:20px">✓ Save Settings</button>
-      <div id="wl-build" style="text-align:center;font-size:11px;color:var(--muted);font-family:var(--font-m);margin:-8px 0 20px">build v20261204-1800</div>
+      <div id="wl-build" style="text-align:center;font-size:11px;color:var(--muted);font-family:var(--font-m);margin:-8px 0 20px">build v20261209-1200</div>
     </div>
 
     <!-- PROJECTS -->
@@ -2671,7 +2671,7 @@ window.wlHelperListen=wlHelperListen;
 // Every helper sees every ACTIVE job. A helper only loads the jobs where he is on the list, and there was
 // no screen to put him there — so the helper's job picker was empty. The office app now keeps the list complete
 // (new jobs, jobs sent by FieldBid, new helpers). Finished/paused jobs are left as they are.
-var _wlAaT=null, _wlAaDone={}, WL_BUILD='20261204-1800';
+var _wlAaT=null, _wlAaDone={}, WL_BUILD='20261209-1200';
 function wlAaMissing(){ var out=[], ids=[], i, j; for(i=0;i<helpers.length;i++) if(wlHOn(helpers[i])) ids.push(helpers[i].id);
   for(i=0;i<projects.length;i++){ var p=projects[i]; if((p.status||'active')!=='active') continue;
     var cur=Array.isArray(p.helpers)?p.helpers:[], add=[]; for(j=0;j<ids.length;j++){ if(cur.indexOf(ids[j])<0) add.push(ids[j]); }
@@ -3317,17 +3317,41 @@ function wlWoLink(){ var box=document.getElementById('wl-wo-link'); if(!box){ va
   if(!p||!p.workOrder||!(p.workOrder.items||[]).length){ box.innerHTML=''; return; }
   box.innerHTML='<button type="button" onclick="wlWoOpen(\''+wlEsc(p.id)+'\')" style="width:100%;margin:0 0 12px;padding:12px 14px;border-radius:14px;border:1px solid #fcd34d;background:#fffbeb;color:#78350f;font-weight:800;font-size:14px;text-align:left;cursor:pointer;font-family:var(--font-d)">🔧 '+wl3('Work order','Ordem de serviço','Orden de trabajo')+' · '+wlEsc(p.name||'')+' <span style="float:right">›</span><div style="font-size:12px;font-weight:600;color:#92400e;margin-top:2px">'+p.workOrder.items.length+' '+wl3('areas','áreas','áreas')+'</div></button>'; }
 function wlWoOpen(pid){ _wlWoPid=pid||''; var b=document.getElementById('wl-wo-tab'); if(b) hTab('wo',b); }
+// Helper app: the material planned for the job (FieldBid estimate) — quantities only, never prices.
+// Foam in sets + gallons, cellulose / Roxul / fiberglass in bags, ignition barrier in buckets, other items as sent.
+function wlHelperMatHtml(p){
+  var mb=p&&p.matBudget; if(!mb) return '';
+  var U={set:wl3('sets','sets','sets'),bag:wl3('bags','bags','bolsas'),bucket:wl3('buckets','baldes','cubetas'),sheet:wl3('sheets','placas','placas'),roll:wl3('rolls','rolos','rollos'),tube:wl3('tubes','tubos','tubos'),can:wl3('cans','latas','latas'),un:wl3('un','un','un')};
+  function n(x){ return (Math.round(Number(x)*100)/100).toLocaleString(); }
+  var rows=[], seen={};
+  function foam(k,lbl){ var q=wlFoamQ(mb,k); if(!(q.sets>0)) return; seen[k+'Set']=1; rows.push({ic:'🫧',l:lbl,v:'<b>'+n(q.gal)+' gal</b> · '+n(q.sets)+' '+U.set}); }
+  foam('cc',wl3('Closed cell foam','Espuma closed cell','Espuma closed cell')); foam('oc',wl3('Open cell foam','Espuma open cell','Espuma open cell'));
+  var det=Array.isArray(mb.detail)?mb.detail:[];
+  det.forEach(function(d){ if(!d||!(Number(d.qty)>0)||seen[d.key]||d.key==='dumpster') return; seen[d.key]=1;
+    var ic=/^cel/.test(d.key)?'📦':(/^mw/.test(d.key)?'🪨':(/^fg/.test(d.key)?'🧶':(/^ign/.test(d.key)?'🧯':'🔹')));
+    rows.push({ic:ic,l:String(d.label||d.key),v:'<b>'+n(d.qty)+' '+(U[d.unit]||wlEsc(d.unit||''))+'</b>'+(d.sfBag?' <span style="color:var(--muted);font-size:11px">('+n(d.sfBag)+' sf/'+wl3('bag','bag','bolsa')+')</span>':'')}); });
+  if(!det.length){   // older jobs: totals only
+    if(mb.celBags>0) rows.push({ic:'📦',l:wl3('Cellulose','Celulose','Celulosa'),v:'<b>'+n(mb.celBags)+' '+U.bag+'</b>'});
+    if(mb.roxBags>0) rows.push({ic:'🪨',l:'Roxul',v:'<b>'+n(mb.roxBags)+' '+U.bag+'</b>'});
+    if(mb.fbgBags>0) rows.push({ic:'🧶',l:wl3('Fiberglass','Fibra de vidro','Fibra de vidrio'),v:'<b>'+n(mb.fbgBags)+' '+U.bag+'</b>'});
+    var ig=wlIgnQ(mb); if(ig>0) rows.push({ic:'🧯',l:wl3('Ignition barrier','Ignition barrier','Ignition barrier'),v:'<b>'+n(ig)+' '+U.bucket+'</b>'}); }
+  if(!rows.length) return '';
+  return '<div class="card" style="margin-bottom:12px;padding:12px 14px"><div style="font-size:10.5px;letter-spacing:.08em;font-weight:800;color:var(--green);margin-bottom:6px">🧰 '+wl3('MATERIAL FOR THIS JOB','MATERIAL PARA ESTE TRABALHO','MATERIAL PARA ESTE TRABAJO')+'</div>'+
+    rows.map(function(r){ return '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:7px 0;border-top:1px solid var(--border);font-size:14px"><span>'+r.ic+' '+wlEsc(r.l)+'</span><span style="text-align:right;white-space:nowrap">'+r.v+'</span></div>'; }).join('')+
+    '<div style="font-size:11px;color:var(--muted);margin-top:4px">'+wl3('Planned in the estimate','Planejado no orçamento','Planeado en el presupuesto')+'</div></div>';
+}
+window.wlHelperMatHtml=wlHelperMatHtml;
 function wlWoRender(){ var box=document.getElementById('wl-wo'); if(!box||!currentHelper) return; var L=wlWoProjects();
   if(!_wlWoPid||!L.some(function(p){ return p.id===_wlWoPid; })) _wlWoPid=wlWoCurrent()||((L.filter(function(p){ return p.workOrder; })[0]||L[0]||{}).id||'');
   var h='';
   if(!L.length){ box.innerHTML='<div style="text-align:center;color:var(--muted);padding:40px">'+wlT('No projects assigned.')+'</div>'; return; }
   h+='<div class="fg" style="margin-bottom:12px"><label>'+wlT('Project')+'</label><select onchange="_wlWoPid=this.value;wlWoRender()">'+L.map(function(p){ return '<option value="'+wlEsc(p.id)+'"'+(p.id===_wlWoPid?' selected':'')+'>'+wlEsc(p.name||'')+(p.workOrder?' 🔧':'')+'</option>'; }).join('')+'</select></div>';
   var p=L.filter(function(x){ return x.id===_wlWoPid; })[0], wo=p&&p.workOrder;
-  if(!wo||!(wo.items||[]).length){ box.innerHTML=h+'<div style="text-align:center;color:var(--muted);padding:30px 16px;line-height:1.5">🔧 '+wl3('No work order for this job yet. Ask the office.','Ainda não tem ordem de serviço para este trabalho. Fale com o escritório.','Todavía no hay orden de trabajo para este trabajo. Pregunta a la oficina.')+'</div>'; return; }
+  if(!wo||!(wo.items||[]).length){ box.innerHTML=h+wlHelperMatHtml(p)+'<div style="text-align:center;color:var(--muted);padding:30px 16px;line-height:1.5">🔧 '+wl3('No work order for this job yet. Ask the office.','Ainda não tem ordem de serviço para este trabalho. Fale com o escritório.','Todavía no hay orden de trabajo para este trabajo. Pregunta a la oficina.')+'</div>'; return; }
   var tot=0; wo.items.forEach(function(it){ tot+=Number(it.sf)||0; });
   h+='<div style="background:#0f3d1d;color:#fff;border-radius:14px;padding:14px 16px;margin-bottom:12px"><div style="font-size:10.5px;letter-spacing:.08em;opacity:.8;font-weight:700">'+wl3('WORK ORDER','ORDEM DE SERVIÇO','ORDEN DE TRABAJO')+(wo.num?' · #'+wlEsc(wo.num):'')+'</div>'+
      '<div style="font-family:var(--font-d);font-weight:800;font-size:18px;margin-top:3px">'+wlEsc(p.name||'')+'</div>'+(p.desc?'<a href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(p.desc)+'" target="_blank" rel="noopener" style="color:#bbf7d0;font-size:13px;text-decoration:none">📍 '+wlEsc(p.desc)+'</a>':'')+
-     '<div style="font-size:12px;opacity:.85;margin-top:6px">'+wo.items.length+' '+wl3('areas','áreas','áreas')+' · '+(Math.round(tot*100)/100).toLocaleString()+' SF</div></div>';
+     '<div style="font-size:12px;opacity:.85;margin-top:6px">'+wo.items.length+' '+wl3('areas','áreas','áreas')+' · '+(Math.round(tot*100)/100).toLocaleString()+' SF</div></div>'+wlHelperMatHtml(p);
   wo.items.forEach(function(it,i){
     h+='<div class="card" style="margin-bottom:10px;padding:12px 14px"><div style="display:flex;gap:10px;align-items:flex-start"><div style="width:28px;height:28px;border-radius:8px;background:#fef3c7;color:#b45309;font-weight:800;display:flex;align-items:center;justify-content:center;flex-shrink:0">'+(i+1)+'</div>'+
        '<div style="flex:1;min-width:0"><div style="font-weight:800;font-size:15px">'+wlEsc((it.e?it.e+' ':'')+(it.n||''))+'</div>'+(it.p?'<div style="font-size:12.5px;color:#4b5563;font-weight:600;margin-top:1px">'+wlEsc(it.p)+'</div>':'')+
@@ -3362,6 +3386,7 @@ function renderHelperJobs(){
     var stCol=p.status==='active'?'var(--green)':p.status==='completed'?'var(--amber)':'var(--muted)';
     var html='<div class="proj-card"><div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:10px"><div><div style="font-family:var(--font-d);font-weight:800;font-size:15px">'+p.name+'</div>'+(p.desc?'<div style="font-size:12px;color:var(--muted);margin-top:2px">'+p.desc+'</div>':'')+'<div style="font-size:11px;color:var(--muted);margin-top:3px">📅 '+parseLocalDate(p.start).toLocaleDateString()+(p.end?' → '+parseLocalDate(p.end).toLocaleDateString():'')+'</div></div><span style="font-size:11px;font-weight:700;color:'+stCol+'">'+wlT(p.status)+'</span></div>';
     html+='<div style="background:#f0f8f0;border-radius:8px;padding:10px;text-align:center"><div style="font-family:var(--font-d);font-weight:800;font-size:18px;color:var(--green)">'+fmtD(myMin)+'</div><div style="font-size:10px;color:var(--muted)">'+wlT('MY HOURS')+'</div></div>';
+    try{ var _hm=wlHelperMatHtml(p); if(_hm) html+='<div style="margin-top:12px">'+_hm+'</div>'; }catch(_e){}
     // Photo section
     var projPhotos=projectPhotos.filter(function(ph){return ph.projectId===p.id;});
     html+='<div style="margin-top:12px"><div style="font-size:11px;color:var(--muted);font-weight:600;margin-bottom:8px">'+wlT('📸 PHOTOS')+'</div>';
