@@ -1074,7 +1074,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--green);box-shadow:0 0
 
       <!-- Save button -->
       <button onclick="saveSettings()" class="btn" style="width:100%;padding:14px;font-size:15px;margin-bottom:20px">✓ Save Settings</button>
-      <div id="wl-build" style="text-align:center;font-size:11px;color:var(--muted);font-family:var(--font-m);margin:-8px 0 20px">build v20261209-1200</div>
+      <div id="wl-build" style="text-align:center;font-size:11px;color:var(--muted);font-family:var(--font-m);margin:-8px 0 20px">build v20261222-0800</div>
     </div>
 
     <!-- PROJECTS -->
@@ -2445,7 +2445,7 @@ function wlMgEdit(id,hid){
   var h=hById(hid); if(!h) return; _wlMg.edit={id:id||'',hid:hid};
   var d0=e?localDateStr(new Date(e.startTime)):(function(){ var a=parseLocalDate(_wlMg.week), t=new Date(); var b=new Date(a); b.setDate(b.getDate()+7); return (t>=a&&t<b)?localDateStr(t):_wlMg.week; })();
   var cur=e?(e.projectId||(e.category?'__cat:'+e.category:'')):'', opts='<option value="">'+mT('No project','Sem projeto')+'</option>', seen=false;
-  for(i=0;i<projects.length;i++){ var p=projects[i]; if(p.status!=='active'&&p.id!==cur) continue; if(p.id===cur) seen=true; opts+='<option value="'+p.id+'"'+(p.id===cur?' selected':'')+'>'+wlMgEsc(p.name)+(p.status!=='active'?' ('+wlMgEsc(p.status)+')':'')+'</option>'; }
+  for(i=0;i<projects.length;i++){ var p=projects[i]; if(p.status!=='active'&&p.id!==cur) continue; if(p.id===cur) seen=true; opts+='<option value="'+p.id+'"'+(p.id===cur?' selected':'')+'>'+wlMgEsc(wlProjLbl(p))+(p.status!=='active'?' ('+wlMgEsc(p.status)+')':'')+'</option>'; }
   if(e&&e.projectId&&!seen) opts+='<option value="'+e.projectId+'" selected>'+mT('(project not in the list)','(projeto fora da lista)')+'</option>';
   opts+=wlCatOpts(e&&e.category?e.category:'').replace(/>([^<]+)<\/option>/g,function(m,t){ return '>'+wlT(t)+'</option>'; });
   var x='<div class="modal-title">'+(e?mT('Edit hours','Alterar horas'):mT('Add hours','Adicionar horas'))+' · '+wlMgEsc(h.name||'')+'</div>';
@@ -2671,7 +2671,7 @@ window.wlHelperListen=wlHelperListen;
 // Every helper sees every ACTIVE job. A helper only loads the jobs where he is on the list, and there was
 // no screen to put him there — so the helper's job picker was empty. The office app now keeps the list complete
 // (new jobs, jobs sent by FieldBid, new helpers). Finished/paused jobs are left as they are.
-var _wlAaT=null, _wlAaDone={}, WL_BUILD='20261209-1200';
+var _wlAaT=null, _wlAaDone={}, WL_BUILD='20261222-0800';
 function wlAaMissing(){ var out=[], ids=[], i, j; for(i=0;i<helpers.length;i++) if(wlHOn(helpers[i])) ids.push(helpers[i].id);
   for(i=0;i<projects.length;i++){ var p=projects[i]; if((p.status||'active')!=='active') continue;
     var cur=Array.isArray(p.helpers)?p.helpers:[], add=[]; for(j=0;j<ids.length;j++){ if(cur.indexOf(ids[j])<0) add.push(ids[j]); }
@@ -3129,7 +3129,7 @@ function updateHelperStats(){
   if(!open){
     var myProj=projects.filter(function(p){return p.status==='active'&&(p.helpers||[]).indexOf(h.id)>=0;});
     var _prevSel=sel.value;
-    sel.innerHTML='<option value="">'+wlT('No project')+'</option>'+myProj.map(function(p){var lbl=p.name+(p.desc?' · '+p.desc:'');return '<option value="'+p.id+'">'+lbl+'</option>';}).join('')+wlCatOpts('').replace(/>([^<]+)<\/option>/g,function(m,t){ return '>'+wlT(t)+'</option>'; });
+    sel.innerHTML='<option value="">'+wlT('No project')+'</option>'+myProj.map(function(p){var lbl=wlEsc(wlProjLbl(p,myProj));return '<option value="'+p.id+'">'+lbl+'</option>';}).join('')+wlCatOpts('').replace(/>([^<]+)<\/option>/g,function(m,t){ return '>'+wlT(t)+'</option>'; });
     if(_prevSel){ sel.value=_prevSel; if(sel.value!==_prevSel) sel.value=''; }   // a refresh no longer clears the project the helper picked
     wrap.style.display='block';   // the categories (maintenance, warehouse, supplies) are always there
   } else { wrap.style.display='none'; }
@@ -3345,7 +3345,7 @@ function wlWoRender(){ var box=document.getElementById('wl-wo'); if(!box||!curre
   if(!_wlWoPid||!L.some(function(p){ return p.id===_wlWoPid; })) _wlWoPid=wlWoCurrent()||((L.filter(function(p){ return p.workOrder; })[0]||L[0]||{}).id||'');
   var h='';
   if(!L.length){ box.innerHTML='<div style="text-align:center;color:var(--muted);padding:40px">'+wlT('No projects assigned.')+'</div>'; return; }
-  h+='<div class="fg" style="margin-bottom:12px"><label>'+wlT('Project')+'</label><select onchange="_wlWoPid=this.value;wlWoRender()">'+L.map(function(p){ return '<option value="'+wlEsc(p.id)+'"'+(p.id===_wlWoPid?' selected':'')+'>'+wlEsc(p.name||'')+(p.workOrder?' 🔧':'')+'</option>'; }).join('')+'</select></div>';
+  h+='<div class="fg" style="margin-bottom:12px"><label>'+wlT('Project')+'</label><select onchange="_wlWoPid=this.value;wlWoRender()">'+L.map(function(p){ return '<option value="'+wlEsc(p.id)+'"'+(p.id===_wlWoPid?' selected':'')+'>'+wlEsc(wlProjLbl(p,L))+(p.workOrder?' 🔧':'')+'</option>'; }).join('')+'</select></div>';
   var p=L.filter(function(x){ return x.id===_wlWoPid; })[0], wo=p&&p.workOrder;
   if(!wo||!(wo.items||[]).length){ box.innerHTML=h+wlHelperMatHtml(p)+'<div style="text-align:center;color:var(--muted);padding:30px 16px;line-height:1.5">🔧 '+wl3('No work order for this job yet. Ask the office.','Ainda não tem ordem de serviço para este trabalho. Fale com o escritório.','Todavía no hay orden de trabajo para este trabajo. Pregunta a la oficina.')+'</div>'; return; }
   var tot=0; wo.items.forEach(function(it){ tot+=Number(it.sf)||0; });
@@ -3440,7 +3440,7 @@ function renderDashboard(){
   if(alert){
     if(noProj.length>0){
       var ap=projects.filter(function(p){return p.status==='active';});
-      var opts='<option value="">Assign project...</option>'+ap.map(function(p){return '<option value="'+p.id+'">'+p.name+'</option>';}).join('');
+      var opts='<option value="">Assign project...</option>'+ap.map(function(p){return '<option value="'+p.id+'">'+wlEsc(wlProjLbl(p,ap))+'</option>';}).join('');
       alert.innerHTML='<div class="no-proj-alert"><div style="font-family:var(--font-d);font-weight:800;color:#92400e;margin-bottom:8px">⚠️ '+noProj.length+' helper(s) working without a project!</div>'+noProj.map(function(e){var h=hById(e.helperId); var mins=Math.round((Date.now()-new Date(e.startTime))/60000); return '<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #f59e0b33;flex-wrap:wrap;gap:6px"><span style="font-size:13px;color:#92400e"><strong>'+(h?h.name:'?')+'</strong> · '+Math.floor(mins/60)+'h '+p2(mins%60)+'m</span><select data-eid="'+e.id+'" onchange="assignEntryProj(this.dataset.eid,this.value)" style="background:#fff;border:1px solid var(--amber);border-radius:6px;padding:4px 8px;font-size:11px;color:#92400e">'+opts+'</select></div>';}).join('')+'</div>';
     } else { alert.innerHTML=''; }
   }
@@ -4322,7 +4322,7 @@ function wlSplitEntry(eid){ var e=null; for(var i=0;i<entries.length;i++) if(ent
     var hx=null; for(var q=0;q<helpers.length;q++) if(helpers[q].id===x.helperId) hx=helpers[q];
     mates+='<label class="ws-mate"><input type="checkbox" class="ws-mc" value="'+x.id+'" checked> '+wlEsc(hx?hx.name:'?')+' · '+new Date(x.startTime).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+'–'+(x.endTime?new Date(x.endTime).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):'now')+'</label>'; }
   var he=null; for(var q2=0;q2<helpers.length;q2++) if(helpers[q2].id===e.helperId) he=helpers[q2];
-  var opts='<option value="">Choose…</option>'+projects.filter(function(p){ return p.status==='active'&&p.id!==e.projectId; }).map(function(p){ return '<option value="'+p.id+'">'+wlEsc(p.name+(p.desc?' · '+p.desc:''))+'</option>'; }).join('')+wlCatOpts('');
+  var opts='<option value="">Choose…</option>'+projects.filter(function(p){ return p.status==='active'&&p.id!==e.projectId; }).map(function(p){ return '<option value="'+p.id+'">'+wlEsc(wlProjLbl(p))+'</option>'; }).join('')+wlCatOpts('');
   var h='<div class="wl-fbu-sub"><b>'+wlEsc(he?he.name:'')+'</b> · '+st.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})+' · '+st.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+'–'+(e.endTime?en.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):'now')+' on <b>'+wlEsc(fromName)+'</b></div>'+
     '<label class="ws-l">Switched at<input type="time" id="wsT" value="'+hh+'" class="ws-in"></label>'+
     '<label class="ws-l">Then worked on<select id="wsP" class="ws-in">'+opts+'</select></label>'+
@@ -4663,7 +4663,7 @@ function renderEntriesList(){
       if(proj&&proj.status!=='active'&&!apList.some(function(p){return p.id===proj.id;})){
         apList=apList.concat([proj]);
       }
-      var apOpts='<option value="">No project</option>'+apList.map(function(p){var lbl=p.name+(p.desc?' · '+p.desc:'')+(p.status&&p.status!=='active'?' ('+(p.status==='completed'?'done':p.status)+')':'');return '<option value="'+p.id+'"'+(e.projectId===p.id?' selected':'')+'>'+lbl+'</option>';}).join('')+wlCatOpts(e.category||'');
+      var apOpts='<option value="">No project</option>'+apList.map(function(p){var lbl=wlEsc(wlProjLbl(p,apList))+(p.status&&p.status!=='active'?' ('+(p.status==='completed'?'done':p.status)+')':'');return '<option value="'+p.id+'"'+(e.projectId===p.id?' selected':'')+'>'+lbl+'</option>';}).join('')+wlCatOpts(e.category||'');
       if(wlIsHol(e)){ var _hh=hById(e.helperId), _hr=_hh?(Number(_hh.rate)||0):0;
         html+='<div style="padding:12px 16px;border-bottom:1px solid var(--border);background:#fffbeb">'+
           '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><div style="font-size:12px;font-weight:700">'+new Date(e.startTime).toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})+'</div>'+
@@ -6464,6 +6464,13 @@ tpSyncAll();
 var WL_CATS=[{id:'maintenance',label:'🔧 Maintenance · equipment / rig',short:'🔧 Maintenance'},{id:'shop',label:'🧹 Warehouse · cleaning / organizing',short:'🧹 Warehouse'},{id:'supplies',label:'🚚 Supplies run / pickup',short:'🚚 Supplies'}];
 function wlCatOpts(selId){ var h=''; for(var i=0;i<WL_CATS.length;i++) h+='<option value="__cat:'+WL_CATS[i].id+'"'+(selId===WL_CATS[i].id?' selected':'')+'>'+WL_CATS[i].label+'</option>'; return h; }
 function wlCatLabel(id){ if(id==='holiday') return wlT('🎉 Paid holiday'); for(var i=0;i<WL_CATS.length;i++) if(WL_CATS[i].id===id) return WL_CATS[i].short; return id?String(id):''; }
+// Label of a project in every "pick a project" list: name · address/description. When two jobs share
+// the name (same company) and one has no address, the start date tells them apart.
+function wlProjLbl(p,list){ if(!p) return ''; var nm=String(p.name||'').trim(), ad=String(p.desc||p.address||'').trim(), lbl=nm+(ad?' · '+ad:'');
+  if(!ad){ var L=list||projects, n=String(nm).toLowerCase(), dup=false; for(var i=0;i<L.length;i++){ var q=L[i]; if(q&&q.id!==p.id&&String(q.name||'').trim().toLowerCase()===n){ dup=true; break; } }
+    if(dup){ var d=p.start||(p.createdAt?String(p.createdAt).slice(0,10):''); if(d){ try{ lbl+=' · '+parseLocalDate(String(d).slice(0,10)).toLocaleDateString('en-US',{month:'short',day:'numeric'}); }catch(e){ lbl+=' · '+d; } } } }
+  return lbl; }
+window.wlProjLbl=wlProjLbl;
 function wlProjOf(e){ if(!e) return null; if(e.projectId){ var p=projects.find(function(x){return x.id===e.projectId;}); if(p) return p; } if(e.category) return {name:wlCatLabel(e.category),isCat:true,id:'__cat:'+e.category}; return null; }
 function wlPickVal(v){ v=String(v||''); if(v.indexOf('__cat:')===0) return {projectId:null,category:v.substring(6)}; return {projectId:v||null,category:null}; }
 function qhFillProjects(){
@@ -6474,7 +6481,7 @@ function qhFillProjects(){
   list.sort(function(a,b){return String(a.name||'').localeCompare(String(b.name||''));});
   for(var i=0;i<list.length;i++){
     var p=list[i]; o=document.createElement('option'); o.value=p.id;
-    o.textContent=p.name+(p.desc?' · '+p.desc:''); sel.appendChild(o);
+    o.textContent=wlProjLbl(p); sel.appendChild(o);
   }
   sel.insertAdjacentHTML('beforeend',wlCatOpts(''));
   sel.value='';
