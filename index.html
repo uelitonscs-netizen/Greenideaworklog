@@ -1074,7 +1074,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--green);box-shadow:0 0
 
       <!-- Save button -->
       <button onclick="saveSettings()" class="btn" style="width:100%;padding:14px;font-size:15px;margin-bottom:20px">✓ Save Settings</button>
-      <div id="wl-build" style="text-align:center;font-size:11px;color:var(--muted);font-family:var(--font-m);margin:-8px 0 20px">build v20261226-1000</div>
+      <div id="wl-build" style="text-align:center;font-size:11px;color:var(--muted);font-family:var(--font-m);margin:-8px 0 20px">build v20261226-1500</div>
     </div>
 
     <!-- PROJECTS -->
@@ -2671,7 +2671,7 @@ window.wlHelperListen=wlHelperListen;
 // Every helper sees every ACTIVE job. A helper only loads the jobs where he is on the list, and there was
 // no screen to put him there — so the helper's job picker was empty. The office app now keeps the list complete
 // (new jobs, jobs sent by FieldBid, new helpers). Finished/paused jobs are left as they are.
-var _wlAaT=null, _wlAaDone={}, WL_BUILD='20261226-1000';
+var _wlAaT=null, _wlAaDone={}, WL_BUILD='20261226-1500';
 function wlAaMissing(){ var out=[], ids=[], i, j; for(i=0;i<helpers.length;i++) if(wlHOn(helpers[i])) ids.push(helpers[i].id);
   for(i=0;i<projects.length;i++){ var p=projects[i]; if((p.status||'active')!=='active') continue;
     var cur=Array.isArray(p.helpers)?p.helpers:[], add=[]; for(j=0;j<ids.length;j++){ if(cur.indexOf(ids[j])<0) add.push(ids[j]); }
@@ -7184,14 +7184,21 @@ function renderAnalytics(){
   projects.forEach(function(p){ if(p.start) years[parseLocalDate(p.start).getFullYear()]=1; });
   var yearKeys = Object.keys(years).sort().reverse();
   var currentOpts = yearSel.innerHTML;
-  var newOpts = '<option value="all">All Time</option>'+yearKeys.map(function(y){return '<option value="'+y+'">'+y+'</option>';}).join('');
-  if(currentOpts !== newOpts) yearSel.innerHTML = newOpts;
-  var selYear = yearSel.value;
+  // By month: a finished job belongs to the month of its last work day (its start date when it has no hours) — same as the monthly e-mail
+  var _lw={}; for(var _i=0;_i<entries.length;_i++){ var _e=entries[_i]; if(!_e||!_e.projectId||!_e.startTime) continue; var _k=localDateStr(new Date(_e.startTime)); if(!_lw[_e.projectId]||_k>_lw[_e.projectId]) _lw[_e.projectId]=_k; }
+  function wlAnMonth(p){ var d=_lw[p.id]||(p.start?String(p.start).slice(0,10):''); return d?d.slice(0,7):''; }
+  var _mk={}; projects.forEach(function(p){ if((p.status||'active')==='completed'){ var m=wlAnMonth(p); if(m) _mk[m]=1; } }); _mk[localDateStr(new Date()).slice(0,7)]=1;
+  var monthKeys=Object.keys(_mk).sort().reverse();
+  var _prevSel=yearSel.value;
+  var newOpts = '<option value="all">All Time</option>'+yearKeys.map(function(y){return '<option value="'+y+'">'+y+'</option>';}).join('')+
+    '<optgroup label="By month (jobs finished)">'+monthKeys.map(function(m){ var d=parseLocalDate(m+'-01'); return '<option value="m:'+m+'">'+d.toLocaleDateString('en-US',{month:'long',year:'numeric'})+'</option>'; }).join('')+'</optgroup>';
+  if(currentOpts !== newOpts){ yearSel.innerHTML = newOpts; if(_prevSel){ yearSel.value=_prevSel; if(yearSel.value!==_prevSel) yearSel.value='all'; } }
+  var selYear = yearSel.value, _selMonth = selYear.indexOf('m:')===0 ? selYear.slice(2) : null;
 
   // Filter projects by year
   var _inProg=0;
   var filteredProjects = projects.filter(function(p){
-    var yr=(selYear==='all')||(p.start && parseLocalDate(p.start).getFullYear() == selYear); if(!yr) return false;
+    var yr=_selMonth?(wlAnMonth(p)===_selMonth):((selYear==='all')||(p.start && parseLocalDate(p.start).getFullYear() == selYear)); if(!yr) return false;
     if((p.status||'active')!=='completed'){ if((p.budget||0)>0) _inProg++; return false; }   // only finished jobs count
     return true;
   });
