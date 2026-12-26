@@ -1074,7 +1074,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--green);box-shadow:0 0
 
       <!-- Save button -->
       <button onclick="saveSettings()" class="btn" style="width:100%;padding:14px;font-size:15px;margin-bottom:20px">✓ Save Settings</button>
-      <div id="wl-build" style="text-align:center;font-size:11px;color:var(--muted);font-family:var(--font-m);margin:-8px 0 20px">build v20261222-0800</div>
+      <div id="wl-build" style="text-align:center;font-size:11px;color:var(--muted);font-family:var(--font-m);margin:-8px 0 20px">build v20261226-1000</div>
     </div>
 
     <!-- PROJECTS -->
@@ -2671,7 +2671,7 @@ window.wlHelperListen=wlHelperListen;
 // Every helper sees every ACTIVE job. A helper only loads the jobs where he is on the list, and there was
 // no screen to put him there — so the helper's job picker was empty. The office app now keeps the list complete
 // (new jobs, jobs sent by FieldBid, new helpers). Finished/paused jobs are left as they are.
-var _wlAaT=null, _wlAaDone={}, WL_BUILD='20261222-0800';
+var _wlAaT=null, _wlAaDone={}, WL_BUILD='20261226-1000';
 function wlAaMissing(){ var out=[], ids=[], i, j; for(i=0;i<helpers.length;i++) if(wlHOn(helpers[i])) ids.push(helpers[i].id);
   for(i=0;i<projects.length;i++){ var p=projects[i]; if((p.status||'active')!=='active') continue;
     var cur=Array.isArray(p.helpers)?p.helpers:[], add=[]; for(j=0;j<ids.length;j++){ if(cur.indexOf(ids[j])<0) add.push(ids[j]); }
@@ -5978,6 +5978,7 @@ function renderProjects(filter){
       }
     }
 
+    try{ html+=wlNotUsedHtml(p); }catch(_e){}
     // Expenses
     if(expenses.length) html+='<div style="margin-bottom:10px"><div style="font-size:11px;color:var(--muted);font-weight:600;margin-bottom:6px">EXPENSES</div>'+expenses.map(function(e){
       var _d=(e.desc||'').toLowerCase();
@@ -7154,7 +7155,21 @@ function wlMatCheck(p){ var mb=p.matBudget, out=[]; if(!mb) return out; var ex=[
     if(key==='dumpster'){ if(!logged(_WL_MATKW.dumpster)) out.push('Disposal'); continue; }
     var lab=String(it.label||key), words=lab.toLowerCase().replace(/\(.*?\)/g,'').split(/[^a-z0-9.]+/).filter(function(w){ return w.length>=4&&['with','from','each','roll','rolls','bags','unit','units','boxes','cases'].indexOf(w)<0; });
     if(!words.length||seen[lab]) continue; seen[lab]=1; if(!logged(words)) out.push(lab); }
-  return out; }
+  var nu=Array.isArray(p.matNotUsed)?p.matNotUsed:[];   // items the office marked "Not used" on this job
+  return out.filter(function(l){ return nu.indexOf(l)<0; }); }
+// "Not used": a planned item that this job did not need — the "not logged" warning stops for it (nothing else changes)
+function wlMatNotUsed(pid,label,on){ var F=firebase.firestore.FieldValue, u={}; u.matNotUsed=on?F.arrayUnion(label):F.arrayRemove(label);
+  var p=projects.filter(function(x){ return x.id===pid; })[0]; if(p){ var a=(p.matNotUsed||[]).filter(function(x){ return x!==label; }); if(on) a.push(label); p.matNotUsed=a; try{ renderProjects(); }catch(e){} }
+  db.collection('projects').doc(pid).update(u).then(function(){ showToast(on?('“'+label+'” marked as not used'):'Undone'); }).catch(function(e){ showToast('Not saved: '+((e&&e.code)||e),'err'); }); }
+window.wlMatNotUsed=wlMatNotUsed;
+function wlNotUsedHtml(p){ if(!p.matBudget) return ''; var miss=wlMatCheck(p), nu=Array.isArray(p.matNotUsed)?p.matNotUsed:[]; if(!miss.length&&!nu.length) return '';
+  var h='<div style="border:1px solid #fcd34d;background:#fffbeb;border-radius:12px;padding:10px 12px;margin:0 0 12px">';
+  if(miss.length){ h+='<div style="font-size:12px;font-weight:800;color:#92400e;margin-bottom:4px">⚠ In the estimate, no expense logged yet</div>';
+    miss.forEach(function(l){ h+='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;border-top:1px solid #fde68a;font-size:13px"><span>'+wlEsc(l)+'</span><button type="button" data-pid="'+wlEsc(p.id)+'" data-l="'+wlEsc(l)+'" onclick="wlMatNotUsed(this.dataset.pid,this.dataset.l,true)" style="background:#fff;border:1px solid #d6a84e;color:#92400e;border-radius:8px;padding:4px 10px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit">Not used</button></div>'; });
+    h+='<div style="font-size:11px;color:#92400e;opacity:.85;margin-top:3px">Bought it? Log the expense with its name. Didn\'t need it? Tap Not used.</div>'; }
+  if(nu.length) h+='<div style="font-size:11.5px;color:var(--muted);margin-top:'+(miss.length?'8':'0')+'px">Marked not used: '+nu.map(function(l){ return wlEsc(l)+' <a href="#" data-pid="'+wlEsc(p.id)+'" data-l="'+wlEsc(l)+'" onclick="wlMatNotUsed(this.dataset.pid,this.dataset.l,false);return false" style="color:var(--muted)">undo</a>'; }).join(' · ')+'</div>';
+  return h+'</div>'; }
+window.wlNotUsedHtml=wlNotUsedHtml;
 function wlJobChecks(p){ var w=[]; var hrs=0; for(var i=0;i<entries.length;i++){ if(entries[i].projectId===p.id&&entries[i].endTime) hrs+=gMin(entries[i]); } if(!hrs) w.push('no hours logged'); var miss=wlMatCheck(p); if(miss.length) w.push('not logged: '+miss.join(', ')); return w; }
 window.wlJobChecks=wlJobChecks;
 
@@ -7254,7 +7269,9 @@ function renderAnalytics(){
         '<div style="background:#f0f0f0;border-radius:99px;height:10px;overflow:hidden">'+
           '<div style="height:100%;width:'+barW+'%;background:'+barColor+';border-radius:99px;transition:width .4s"></div>'+
         '</div>'+
-        '<div style="font-size:11px;color:var(--muted);margin-top:2px">'+c.projects.length+' project'+(c.projects.length!==1?'s':'')+' · '+fmtC(c.totalBudget)+' revenue · '+fmtC(c.totalProfit)+' profit'+(function(){ var n=0; for(var q=0;q<c.projects.length;q++) if(c.projects[q].checks&&c.projects[q].checks.length) n++; return n?' · <span style="color:#b45309;font-weight:700">⚠ '+n+' job'+(n>1?'s':'')+' incomplete</span>':''; })()+'</div>'+
+        '<div style="font-size:11px;color:var(--muted);margin-top:2px">'+c.projects.length+' project'+(c.projects.length!==1?'s':'')+' · '+fmtC(c.totalBudget)+' revenue · '+fmtC(c.totalProfit)+' profit'+(function(){ var n=0; for(var q=0;q<c.projects.length;q++) if(c.projects[q].checks&&c.projects[q].checks.length) n++; if(!n) return ''; var k='anc-'+String(c.client).replace(/[^a-z0-9]/gi,'_'), op=!!(window._wlAnOpen&&window._wlAnOpen[k]);
+        var L=c.projects.filter(function(q){ return q.checks&&q.checks.length; }).map(function(q){ return '<div style="padding:6px 0;border-top:1px solid #fde68a"><a href="#" data-pid="'+wlEsc(q.id)+'" onclick="wlGoProject(this.dataset.pid,\'mat\',\'card\');return false" style="color:#1d4ed8;font-weight:700;text-decoration:none">'+wlEsc(q.name)+' ›</a><div style="color:#92400e">'+q.checks.map(wlEsc).join(' · ')+'</div></div>'; }).join('');
+        return ' · <a href="#" data-k="'+k+'" onclick="var O=window._wlAnOpen=window._wlAnOpen||{};O[this.dataset.k]=!O[this.dataset.k];var d=document.getElementById(this.dataset.k);if(d)d.style.display=O[this.dataset.k]?\'block\':\'none\';return false" style="color:#b45309;font-weight:700;text-decoration:underline">⚠ '+n+' job'+(n>1?'s':'')+' incomplete '+(op?'▲':'▼')+'</a><div id="'+k+'" style="display:'+(op?'block':'none')+';margin-top:6px;background:#fffbeb;border:1px solid #fcd34d;border-radius:10px;padding:4px 10px;font-size:12px;font-weight:500">'+L+'</div>'; })()+'</div>'+
       '</div>';
     }).join('');
   }
