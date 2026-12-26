@@ -1074,7 +1074,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--green);box-shadow:0 0
 
       <!-- Save button -->
       <button onclick="saveSettings()" class="btn" style="width:100%;padding:14px;font-size:15px;margin-bottom:20px">✓ Save Settings</button>
-      <div id="wl-build" style="text-align:center;font-size:11px;color:var(--muted);font-family:var(--font-m);margin:-8px 0 20px">build v20261226-1500</div>
+      <div id="wl-build" style="text-align:center;font-size:11px;color:var(--muted);font-family:var(--font-m);margin:-8px 0 20px">build v20261226-1700</div>
     </div>
 
     <!-- PROJECTS -->
@@ -2671,7 +2671,7 @@ window.wlHelperListen=wlHelperListen;
 // Every helper sees every ACTIVE job. A helper only loads the jobs where he is on the list, and there was
 // no screen to put him there — so the helper's job picker was empty. The office app now keeps the list complete
 // (new jobs, jobs sent by FieldBid, new helpers). Finished/paused jobs are left as they are.
-var _wlAaT=null, _wlAaDone={}, WL_BUILD='20261226-1500';
+var _wlAaT=null, _wlAaDone={}, WL_BUILD='20261226-1700';
 function wlAaMissing(){ var out=[], ids=[], i, j; for(i=0;i<helpers.length;i++) if(wlHOn(helpers[i])) ids.push(helpers[i].id);
   for(i=0;i<projects.length;i++){ var p=projects[i]; if((p.status||'active')!=='active') continue;
     var cur=Array.isArray(p.helpers)?p.helpers:[], add=[]; for(j=0;j<ids.length;j++){ if(cur.indexOf(ids[j])<0) add.push(ids[j]); }
@@ -5959,7 +5959,11 @@ function renderProjects(filter){
           if(ibU>0) html+='🔧 Used: '+uBkt+' bkt · '+ibU.toLocaleString()+' sq ft';
           html+='</div>';
         }
-        if(mb.fbSqft>0||fbkUsed>0) html+=matRow('🧱 Fire Blocking',mb.fbSqft,fbkUsed,'sq ft');
+        if(mb.fbSqft>0||fbkUsed>0){
+          // fire blocking is often bought as fire caulking or Roxul: such an expense counts as logged
+          var _fbX=fbkUsed>0?null:exps.filter(function(e){ var d=String(e.desc||'').toLowerCase(); return _WL_MATKW.fb.some(function(k){ return d.indexOf(k)>=0; }); });
+          if(_fbX&&_fbX.length) html+='<div class="wl-mr"><div class="wl-mr-top"><span class="wl-mr-lbl">🧱 Fire Blocking</span><span class="wl-chip green">✓ logged</span></div><div class="wl-mr-num" style="font-size:12px">'+_fbX.map(function(e){ return wlEsc(e.desc||''); }).join(' · ')+'</div></div>';
+          else html+=matRow('🧱 Fire Blocking',mb.fbSqft,fbkUsed,'sq ft'); }
         // Everything else FieldBid priced (spray foam sets, cellulose, board, caulk…)
         if(_det){
           var _shown={};
@@ -5982,7 +5986,7 @@ function renderProjects(filter){
     // Expenses
     if(expenses.length) html+='<div style="margin-bottom:10px"><div style="font-size:11px;color:var(--muted);font-weight:600;margin-bottom:6px">EXPENSES</div>'+expenses.map(function(e){
       var _d=(e.desc||'').toLowerCase();
-      var _kws=['closed cell','closedcell','close cell','c.c.','open cell','opencell','open-cell','o.c.','cellulose','celulose','roxul','mineral wool','rockwool','fiberglass','fiber glass','kraft','unfaced','batt','ignition barrier','ignition bar','intumescent','fire blocking','fireblocking','fire block','dump','disposal','dump run','foam can','foam cans','insulation removal','removal','rigid board','rigid foam','rigidboard','rb2','rb1'];
+      var _kws=['closed cell','closedcell','close cell','c.c.','open cell','opencell','open-cell','o.c.','cellulose','celulose','roxul','mineral wool','rockwool','fiberglass','fiber glass','kraft','unfaced','batt','ignition barrier','ignition bar','intumescent','caulk','fire stop','firestop','fire blocking','fireblocking','fire block','dump','disposal','dump run','foam can','foam cans','insulation removal','removal','rigid board','rigid foam','rigidboard','rb2','rb1'];
       var _matched=false;for(var _ki=0;_ki<_kws.length;_ki++){if(_d.indexOf(_kws[_ki])>=0){_matched=true;break;}}
       if(!_matched&&(e.source==='fieldbid-budget'||/membrane/.test(_d))) _matched=true;
       if(!_matched){ try{ var _pdet=(p.matBudget&&Array.isArray(p.matBudget.detail))?p.matBudget.detail:[]; for(var _pi=0;_pi<_pdet.length;_pi++){ var _pl=String(_pdet[_pi].label||'').toLowerCase().trim(); if(_pl.length>=3&&_d.indexOf(_pl)>=0){ _matched=true; break; } } }catch(_x){} }   // an item planned in this project's estimate is tracked
@@ -7138,7 +7142,7 @@ window.updateClientSuggestions = updateClientSuggestions;
 
 
 // ══ ANALYTICS CHECKS: what a finished job is still missing (hours not logged, planned material never bought)
-var _WL_MATKW={cc:['closed cell','closedcell','close cell','closed-cell','c.c.'],oc:['open cell','opencell','open-cell','o.c.'],cel:['cellulose','celulose','cellulos','dense pack','densepack','blown'],mw:['roxul','rockwool','rock wool','mineral wool','mineralwool','stone wool','comfortbatt'],fg:['fiberglass','fiber glass','fibreglass','batt','r-13','r-19','r-21','r-30','r-38','r-49','r13','r19','r21','r30','r38','r49'],ign:['ignition','intumescent','fire paint','dc315','dc-315','fireshell'],fb:['fire block','fireblock','fire-block'],dumpster:['dumpster','disposal','dump','junk','haul']};
+var _WL_MATKW={cc:['closed cell','closedcell','close cell','closed-cell','c.c.'],oc:['open cell','opencell','open-cell','o.c.'],cel:['cellulose','celulose','cellulos','dense pack','densepack','blown'],mw:['roxul','rockwool','rock wool','mineral wool','mineralwool','stone wool','comfortbatt'],fg:['fiberglass','fiber glass','fibreglass','batt','r-13','r-19','r-21','r-30','r-38','r-49','r13','r19','r21','r30','r38','r49'],ign:['ignition','intumescent','fire paint','dc315','dc-315','fireshell'],fb:['fire block','fireblock','fire-block','fire caulk','firecaulk','caulk','fire stop','firestop','fire-stop','roxul','roxull','rockwool','rock wool','mineral wool','fire foam'],dumpster:['dumpster','disposal','dump','junk','haul']};
 function wlMatCheck(p){ var mb=p.matBudget, out=[]; if(!mb) return out; var ex=[]; for(var i=0;i<projectExpenses.length;i++){ if(projectExpenses[i].projectId===p.id) ex.push(String(projectExpenses[i].desc||'').toLowerCase()); }
   function logged(kws){ for(var a=0;a<ex.length;a++){ var d=ex[a]; for(var k=0;k<kws.length;k++){ if(kws[k].length>=2&&d.indexOf(kws[k])>=0) return true; } if(kws===_WL_MATKW.cc&&/\bcc\b/.test(d)) return true; if(kws===_WL_MATKW.oc&&/\boc\b/.test(d)) return true; if(kws===_WL_MATKW.fg&&/\bfg\b/.test(d)) return true; } return false; }
   function want(label,kws){ if(!logged(kws)) out.push(label); }
@@ -7664,7 +7668,7 @@ function showInstallBanner(){
       <div style="margin-bottom:10px"><strong style="color:#1a6b2a">🧶 Fiberglass</strong><br>"fiberglass", "fiber glass", "fibreglass", "fg", "batt", "batts", "kraft", "unfaced", "r-13" thru "r-49"</div>
       <div style="margin-bottom:10px"><strong style="color:#1a6b2a">🔥 Ignition Barrier</strong><br>"ignition barrier", "ignition bar", "intumescent", "ignition paint", "fire paint", "ign barrier"</div>
       <div style="margin-bottom:10px"><strong style="color:#1a6b2a">🧻 Plastic / Smart membrane</strong><br>"plastic 4 mil", "poly", "visqueen", "vapor barrier" · "plastic 1.5 mil" · "smart membrane", "membrain" — use "roll" (ex: 1 roll plastic 4 mil)</div>
-      <div><strong style="color:#1a6b2a">🧱 Fire Blocking</strong><br>"fire blocking", "fireblocking", "fire-blocking", "fire block", "fireblock"</div>
+      <div><strong style="color:#1a6b2a">🧱 Fire Blocking</strong><br>"fire blocking", "fireblocking", "fire-blocking", "fire block", "fireblock", "fire caulk", "caulking", "firestop", "Roxul" / "mineral wool"</div>
     </div>
     <div style="margin-top:16px;font-size:11px;color:#888">💡 Use these words in your expense descriptions to automatically track material usage against your budget.</div>
   </div>
