@@ -1074,7 +1074,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--green);box-shadow:0 0
 
       <!-- Save button -->
       <button onclick="saveSettings()" class="btn" style="width:100%;padding:14px;font-size:15px;margin-bottom:20px">✓ Save Settings</button>
-      <div id="wl-build" style="text-align:center;font-size:11px;color:var(--muted);font-family:var(--font-m);margin:-8px 0 20px">build v20261227-1000</div>
+      <div id="wl-build" style="text-align:center;font-size:11px;color:var(--muted);font-family:var(--font-m);margin:-8px 0 20px">build v20261227-1200</div>
     </div>
 
     <!-- PROJECTS -->
@@ -2039,8 +2039,10 @@ function wlOffNote(){ return (navigator.onLine===false||(!window._listenersStart
 // Back on the screen / back online: refresh, send what is waiting, wake up the connection
 function wlHResume(){
   try{ refreshView(); }catch(e){}
-  if(window._listenersStarted) return;
   var away=_wlHiddenAt?Date.now()-_wlHiddenAt:0; _wlHiddenAt=0;
+  // Office / partner screens: after a while in the background the phone can keep a stale connection that no longer
+  // receives what was changed on another device (e.g. the PC). Reconnect so the latest data comes in at once.
+  if(window._listenersStarted){ if(away>60000){ try{ db.disableNetwork().then(function(){ return db.enableNetwork(); }).catch(function(){ try{ db.enableNetwork(); }catch(e){} }); }catch(e){} } return; }
   if(away>5*60000&&_wlHelperId){ try{ db.disableNetwork().then(function(){ return db.enableNetwork(); }).catch(function(){ try{ db.enableNetwork(); }catch(e){} }); }catch(e){} }
   wlqFlush(); wlqBadge();
   try{ if(currentHelper&&document.querySelector('#screen-helper.active')) startGeofence(); }catch(e){}
@@ -2671,7 +2673,7 @@ window.wlHelperListen=wlHelperListen;
 // Every helper sees every ACTIVE job. A helper only loads the jobs where he is on the list, and there was
 // no screen to put him there — so the helper's job picker was empty. The office app now keeps the list complete
 // (new jobs, jobs sent by FieldBid, new helpers). Finished/paused jobs are left as they are.
-var _wlAaT=null, _wlAaDone={}, WL_BUILD='20261227-1000';
+var _wlAaT=null, _wlAaDone={}, WL_BUILD='20261227-1200';
 function wlAaMissing(){ var out=[], ids=[], i, j; for(i=0;i<helpers.length;i++) if(wlHOn(helpers[i])) ids.push(helpers[i].id);
   for(i=0;i<projects.length;i++){ var p=projects[i]; if((p.status||'active')!=='active') continue;
     var cur=Array.isArray(p.helpers)?p.helpers:[], add=[]; for(j=0;j<ids.length;j++){ if(cur.indexOf(ids[j])<0) add.push(ids[j]); }
