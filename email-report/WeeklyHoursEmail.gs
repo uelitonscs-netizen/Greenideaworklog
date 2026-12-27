@@ -1,7 +1,8 @@
 //
 // WorkLog · Weekly hours e-mail (Google Apps Script)
 //
-// Every Friday around 6:30 PM (New York time) this script reads the week's hours from the WorkLog
+// Every Friday from 5 PM (New York time), as soon as every helper has clocked out (Ueliton and Rafael are not
+// waited for; checked every 15 minutes, sent anyway at 11 PM with who is still clocked in), this script reads the week's hours from the WorkLog
 // Firebase and e-mails a report to the Green Idea address: hours per helper, per day,
 // overtime, paid holidays, pay, what was already paid this week and what is left.
 //
@@ -38,30 +39,62 @@ var WL = {
   backupKeep: 12,
   backupCollections: ['helpers', 'entries', 'payments', 'advances', 'absences', 'projects', 'projectExpenses', 'projectPhotos',
     'projectHistory', 'wl_config', 'fieldbid', 'helperReports', 'managers', 'hoursLog', 'woPhotos'],
-  appUrl: 'https://uelitonscs-netizen.github.io/Greenideaworklog/'
+  appUrl: 'https://uelitonscs-netizen.github.io/Greenideaworklog/',
+  weeklyFrom: 17,          // Friday, from 5 PM
+  weeklyLast: 23,          // at 11 PM it is sent even if someone is still clocked in
+  noWait: ['ueliton', 'rafael']   // first names not waited for (salaried people are not waited for either)
 };
 
-// Run once: creates the Friday e-mail trigger (about 6:30 PM, Google runs it within ±15 min)
-// the Sunday backup trigger (about 2 AM) and the monthly summary (1st, about 8 AM), then saves a backup in Drive right away.
+// Run once: creates the triggers — a check every 15 minutes for the Friday e-mail (it only acts on Friday from 5 PM),
+// the Sunday backup (about 2 AM) and the monthly summary (1st, about 8 AM) — then saves a backup in Drive right away.
 function setup() {
   ScriptApp.getProjectTriggers().forEach(function (t) {
     var f = t.getHandlerFunction();
-    if (f === 'sendWeeklyReport' || f === 'backupToDrive' || f === 'sendMonthlySummary') ScriptApp.deleteTrigger(t);
+    if (f === 'sendWeeklyReport' || f === 'fridayCheck' || f === 'backupToDrive' || f === 'sendMonthlySummary') ScriptApp.deleteTrigger(t);
   });
-  ScriptApp.newTrigger('sendWeeklyReport').timeBased()
-    .onWeekDay(ScriptApp.WeekDay.FRIDAY).atHour(18).nearMinute(30)
-    .inTimezone(WL.tz).create();
+  ScriptApp.newTrigger('fridayCheck').timeBased().everyMinutes(15).create();
   ScriptApp.newTrigger('backupToDrive').timeBased()
     .onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(2).nearMinute(0)
     .inTimezone(WL.tz).create();
   ScriptApp.newTrigger('sendMonthlySummary').timeBased()
     .onMonthDay(1).atHour(8).nearMinute(0)
     .inTimezone(WL.tz).create();
-  Logger.log('Triggers created: Friday 6:30 PM e-mail, Sunday 2 AM backup, 1st of the month 8 AM summary. Saving a backup now…');
+  Logger.log('Triggers created: Friday e-mail from 5 PM once everyone clocked out, Sunday 2 AM backup, 1st of the month 8 AM summary. Saving a backup now…');
   backupToDrive();
 }
 
-// The Friday job. Can also be run by hand from the editor (sends this week's report now).
+// Every 15 minutes; does nothing except on Friday from WL.weeklyFrom (New York time), once per week.
+// Sends the weekly report when nobody is clocked in (people in WL.noWait and salaried people are not waited for);
+// from WL.weeklyLast it sends anyway (the report lists who is still clocked in).
+function fridayCheck() {
+  var now = new Date(), dow = Number(Utilities.formatDate(now, WL.tz, 'u')), hour = Number(Utilities.formatDate(now, WL.tz, 'H'));
+  if (dow !== 5 || hour < WL.weeklyFrom) return;
+  var props = PropertiesService.getScriptProperties(), key = Utilities.formatDate(wlWeek_(now).start, WL.tz, 'yyyy-MM-dd');
+  if (props.getProperty('WEEKLY_SENT_FOR') === key) return;
+  var pw = props.getProperty('WL_PASSWORD');
+  if (!pw) throw new Error('Add the Script Property WL_PASSWORD (WorkLog admin password) first.');
+  var token = wlSignIn_(WL.adminEmail, pw);
+  var open = wlOpenPunches_(token, wlList_(token, 'helpers'));
+  if (open.length && hour < WL.weeklyLast) { Logger.log('Waiting: still clocked in — ' + open.join(', ')); return; }
+  sendWeeklyReport();
+  props.setProperty('WEEKLY_SENT_FOR', key);
+}
+// names of the helpers with an open punch, without the people that are not waited for
+function wlOpenPunches_(token, helpers) {
+  var q = { structuredQuery: { from: [{ collectionId: 'entries' }], where: { unaryFilter: { op: 'IS_NULL', field: { fieldPath: 'endTime' } } } } };
+  var j = wlFetch_(wlBase_() + ':runQuery', { method: 'post', contentType: 'application/json', headers: wlAuth_(token), payload: JSON.stringify(q) });
+  var byId = {}; helpers.forEach(function (h) { byId[h.id] = h; });
+  var names = {};
+  (j || []).filter(function (r) { return r.document; }).map(function (r) { return wlDoc_(r.document); }).forEach(function (e) {
+    var h = byId[e.helperId]; if (!h || h.inactive === true || h.salaried) return;
+    var first = String(h.name || '').trim().split(/\s+/)[0].toLowerCase();
+    if (WL.noWait.indexOf(first) >= 0) return;
+    names[h.name || '?'] = 1;
+  });
+  return Object.keys(names);
+}
+
+// The weekly report. Run by fridayCheck on Friday; can also be run by hand from the editor (sends this week's report now).
 function sendWeeklyReport() {
   var pw = PropertiesService.getScriptProperties().getProperty('WL_PASSWORD');
   if (!pw) throw new Error('Add the Script Property WL_PASSWORD (WorkLog admin password) first.');
