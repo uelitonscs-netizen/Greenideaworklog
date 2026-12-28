@@ -1074,7 +1074,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--green);box-shadow:0 0
 
       <!-- Save button -->
       <button onclick="saveSettings()" class="btn" style="width:100%;padding:14px;font-size:15px;margin-bottom:20px">✓ Save Settings</button>
-      <div id="wl-build" style="text-align:center;font-size:11px;color:var(--muted);font-family:var(--font-m);margin:-8px 0 20px">build v20261228-1200</div>
+      <div id="wl-build" style="text-align:center;font-size:11px;color:var(--muted);font-family:var(--font-m);margin:-8px 0 20px">build v20261228-1900</div>
     </div>
 
     <!-- PROJECTS -->
@@ -2677,7 +2677,7 @@ window.wlHelperListen=wlHelperListen;
 // Every helper sees every ACTIVE job. A helper only loads the jobs where he is on the list, and there was
 // no screen to put him there — so the helper's job picker was empty. The office app now keeps the list complete
 // (new jobs, jobs sent by FieldBid, new helpers). Finished/paused jobs are left as they are.
-var _wlAaT=null, _wlAaDone={}, WL_BUILD='20261228-1200';
+var _wlAaT=null, _wlAaDone={}, WL_BUILD='20261228-1900';
 function wlAaMissing(){ var out=[], ids=[], i, j; for(i=0;i<helpers.length;i++) if(wlHOn(helpers[i])) ids.push(helpers[i].id);
   for(i=0;i<projects.length;i++){ var p=projects[i]; if((p.status||'active')!=='active') continue;
     var cur=Array.isArray(p.helpers)?p.helpers:[], add=[]; for(j=0;j<ids.length;j++){ if(cur.indexOf(ids[j])<0) add.push(ids[j]); }
@@ -4212,7 +4212,7 @@ function wlOhCap(){ return Math.round(DAILY_OVERHEAD*NUM_TEAMS*100)/100; }
 // that had hours that day, by hours. A job alone that day takes the whole day. Days already charged by hand
 // on older jobs are taken out first, so a day is never charged more than once. Jobs before the date keep
 // the days set by hand. The result is saved on the job (ohDays rows marked auto + overhead) by the office app.
-var WL_OH_AUTO_FROM='2026-12-29';
+var WL_OH_AUTO_FROM='2026-12-28';
 function wlOhIsAuto(p){ if(!p) return false; if(p.ohAuto===true) return true; if(p.ohAuto===false) return false; var c=String(p.createdAt||''); return !!c&&c.slice(0,10)>=WL_OH_AUTO_FROM; }
 window.wlOhIsAuto=wlOhIsAuto;
 function wlOhAutoAll(){ var auto={}, i; for(i=0;i<projects.length;i++) if(wlOhIsAuto(projects[i])) auto[projects[i].id]=1;
