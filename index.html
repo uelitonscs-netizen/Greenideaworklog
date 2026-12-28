@@ -1074,7 +1074,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--green);box-shadow:0 0
 
       <!-- Save button -->
       <button onclick="saveSettings()" class="btn" style="width:100%;padding:14px;font-size:15px;margin-bottom:20px">✓ Save Settings</button>
-      <div id="wl-build" style="text-align:center;font-size:11px;color:var(--muted);font-family:var(--font-m);margin:-8px 0 20px">build v20261227-1200</div>
+      <div id="wl-build" style="text-align:center;font-size:11px;color:var(--muted);font-family:var(--font-m);margin:-8px 0 20px">build v20261228-1200</div>
     </div>
 
     <!-- PROJECTS -->
@@ -1413,11 +1413,15 @@ input:focus,select:focus,textarea:focus{border-color:var(--green);box-shadow:0 0
     </div>
     <div class="fg"><label>Description</label><input id="ep-desc"/></div>
     <div class="fg"><label>Budget / Contract Value ($)</label><input id="ep-budget" type="number"/></div>
+        <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:700;margin:4px 0 8px;cursor:pointer"><input type="checkbox" id="ep-oh-auto" onchange="wlOhEpMode()" style="width:18px;height:18px"> ⚙️ Overhead automatic by hours</label>
+        <div id="ep-oh-autobox" style="display:none;font-size:12px;background:#f0f8f0;border-radius:8px;padding:8px 10px;margin-bottom:8px"></div>
+        <div id="ep-oh-manualbox">
         <div style="font-size:11px;color:var(--muted);font-weight:600;margin-bottom:6px">⚙️ OVERHEAD DAYS <span style="font-weight:400"><span id="ep-oh-ratelbl">(each team = $484.42/day)</span></span></div>
         <div id="ep-days-list"></div>
         <button type="button" onclick="addOHDay('ep')" style="background:transparent;border:1px dashed #ccc;color:var(--muted);border-radius:8px;padding:6px 14px;font-size:12px;font-family:var(--font-d);font-weight:700;cursor:pointer;width:100%;margin-bottom:4px">+ Add Day</button>
         <button type="button" class="wl-oh-suggest" onclick="wlOhSuggest('ep')">⏱ Suggest from hours</button>
         <div id="ep-overhead-preview" style="font-size:12px;color:#1a6b2a;font-weight:700;padding:6px 10px;background:#f0f8f0;border-radius:6px;display:none">⚙️ Total Overhead: <strong id="ep-overhead-val"></strong></div>
+        </div>
     <div class="form-row">
       <div class="fg"><label>Start</label><input type="date" id="ep-start"/></div>
       <div class="fg"><label>End</label><input type="date" id="ep-end"/></div>
@@ -2673,7 +2677,7 @@ window.wlHelperListen=wlHelperListen;
 // Every helper sees every ACTIVE job. A helper only loads the jobs where he is on the list, and there was
 // no screen to put him there — so the helper's job picker was empty. The office app now keeps the list complete
 // (new jobs, jobs sent by FieldBid, new helpers). Finished/paused jobs are left as they are.
-var _wlAaT=null, _wlAaDone={}, WL_BUILD='20261227-1200';
+var _wlAaT=null, _wlAaDone={}, WL_BUILD='20261228-1200';
 function wlAaMissing(){ var out=[], ids=[], i, j; for(i=0;i<helpers.length;i++) if(wlHOn(helpers[i])) ids.push(helpers[i].id);
   for(i=0;i<projects.length;i++){ var p=projects[i]; if((p.status||'active')!=='active') continue;
     var cur=Array.isArray(p.helpers)?p.helpers:[], add=[]; for(j=0;j<ids.length;j++){ if(cur.indexOf(ids[j])<0) add.push(ids[j]); }
@@ -2889,6 +2893,7 @@ function startFullListeners(){
 }
 
 function refreshView(){
+  try{ wlOhAutoSoon(); }catch(e){}
   var active=document.querySelector('.screen.active');
   if(!active) return;
   if(active.id==='screen-admin') renderAdminTab(currentAdminTab);
@@ -4202,6 +4207,40 @@ window.wlAccExclude=wlAccExclude;
 function wlOhP2(n){ return (n<10?'0':'')+n; }
 function wlOhDate(ts){ var d=new Date(ts); return d.getFullYear()+'-'+wlOhP2(d.getMonth()+1)+'-'+wlOhP2(d.getDate()); }
 function wlOhCap(){ return Math.round(DAILY_OVERHEAD*NUM_TEAMS*100)/100; }
+// ══ AUTOMATIC OVERHEAD (jobs created from WL_OH_AUTO_FROM on, or switched on in Edit project) ══
+// Every day with hours, the company day (monthly overhead ÷ working days) is shared by the automatic jobs
+// that had hours that day, by hours. A job alone that day takes the whole day. Days already charged by hand
+// on older jobs are taken out first, so a day is never charged more than once. Jobs before the date keep
+// the days set by hand. The result is saved on the job (ohDays rows marked auto + overhead) by the office app.
+var WL_OH_AUTO_FROM='2026-12-29';
+function wlOhIsAuto(p){ if(!p) return false; if(p.ohAuto===true) return true; if(p.ohAuto===false) return false; var c=String(p.createdAt||''); return !!c&&c.slice(0,10)>=WL_OH_AUTO_FROM; }
+window.wlOhIsAuto=wlOhIsAuto;
+function wlOhAutoAll(){ var auto={}, i; for(i=0;i<projects.length;i++) if(wlOhIsAuto(projects[i])) auto[projects[i].id]=1;
+  var byDay={};   // date → {pid: minutes} for automatic jobs
+  for(i=0;i<entries.length;i++){ var e=entries[i]; if(!e||!e.endTime||!e.projectId||!e.startTime||!auto[e.projectId]) continue; var m=gMin(e); if(!(m>0)) continue; var d=wlOhDate(e.startTime); var D=byDay[d]||(byDay[d]={}); D[e.projectId]=(D[e.projectId]||0)+m; }
+  var manual={};  // date → $ already charged by hand on other jobs
+  for(i=0;i<projects.length;i++){ var p=projects[i]; if(auto[p.id]) continue; var od=p.ohDays||[]; for(var j=0;j<od.length;j++){ var r=od[j]; if(!r||!r.date||!byDay[r.date]) continue; manual[r.date]=(manual[r.date]||0)+(Number(r.teams)||1)*(Number(r.rate)>0?Number(r.rate):DAILY_OVERHEAD); } }
+  var out={}, cap=wlOhCap();
+  for(var d2 in byDay){ var D2=byDay[d2], tot=0, pid; for(pid in D2) tot+=D2[pid]; var pool=Math.max(0,Math.round((cap-(manual[d2]||0))*100)/100); if(!tot||!pool) continue;
+    var ids=Object.keys(D2).sort(), acc=0;
+    for(var k=0;k<ids.length;k++){ var sh=(k===ids.length-1)?Math.round((pool-acc)*100)/100:Math.round(pool*D2[ids[k]]/tot*100)/100; acc+=sh;
+      (out[ids[k]]=out[ids[k]]||[]).push({date:d2,teams:1,rate:sh,auto:true,mins:D2[ids[k]]}); } }
+  for(var q in out) out[q].sort(function(a,b){ return a.date<b.date?-1:1; });
+  return out; }
+window.wlOhAutoAll=wlOhAutoAll;
+// Save the automatic overhead on the jobs when it changed (office screen only, after the data came from the cloud)
+var _wlOhAutoT=null;
+function wlOhAutoSoon(){ clearTimeout(_wlOhAutoT); _wlOhAutoT=setTimeout(wlOhAutoSync,3000); }
+function wlOhAutoSync(){
+  try{ if(String(wlLsGet('wl_session')||'')!=='admin') return; if(!window._listenersStarted) return; if(typeof _wlOc!=='undefined'&&_wlOc.got&&!(_wlOc.got.entries&&_wlOc.got.projects)) return; }catch(e){ return; }
+  var A=wlOhAutoAll(), batch=db.batch(), n=0;
+  for(var i=0;i<projects.length;i++){ var p=projects[i]; if(!wlOhIsAuto(p)) continue;
+    var rows=(A[p.id]||[]).map(function(r){ return {date:r.date,teams:1,rate:r.rate,auto:true}; }), tot=calcOHTotal(rows);
+    var cur=(p.ohDays||[]).map(function(r){ return {date:r.date,teams:Number(r.teams)||1,rate:Number(r.rate)||0,auto:!!r.auto}; });
+    if(JSON.stringify(cur)===JSON.stringify(rows)&&Math.abs((Number(p.overhead)||0)-tot)<0.01) continue;
+    p.ohDays=rows; p.overhead=tot; batch.update(db.collection('projects').doc(p.id),{ohDays:rows,overhead:tot,ohAuto:true}); n++; }
+  if(n) batch.commit().catch(function(e){ console.warn('auto overhead not saved',e); }); }
+window.wlOhAutoSync=wlOhAutoSync;
 function wlOhFmtDate(ds){ try{ var p=ds.split('-'); return new Date(+p[0],+p[1]-1,+p[2]).toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'}); }catch(e){ return ds; } }
 function wlOhOthers(date,excludePid){
   var u=0, amt=0, names=[], allOk=true;
@@ -4263,7 +4302,7 @@ function wlDayTeams(date){ var ev=[]; for(var i=0;i<entries.length;i++){ var e=e
 window._wlOhTeamsOv=window._wlOhTeamsOv||{};   // a number you set with − / + for a day, until you split it
 // The plan for one day: how many teams, the day's overhead, and each job's share by hours
 function wlOhHoursPlan(date){
-  var dh=wlDayHours(date), pids=[], tot=0; for(var k in dh.by){ var pj=null; for(var q=0;q<projects.length;q++) if(projects[q].id===k){ pj=projects[q]; break; } if(pj&&dh.by[k]>0){ pids.push(k); tot+=dh.by[k]; } }
+  var dh=wlDayHours(date), pids=[], tot=0; for(var k in dh.by){ var pj=null; for(var q=0;q<projects.length;q++) if(projects[q].id===k){ pj=projects[q]; break; } if(pj&&!wlOhIsAuto(pj)&&dh.by[k]>0){ pids.push(k); tot+=dh.by[k]; } }
   if(!pids.length||!tot) return null;
   var _ov=window._wlOhTeamsOv[date], teams=Math.max(1,Math.min(NUM_TEAMS||1,_ov||wlDayTeams(date))), charged={}, chTot=0, other=0;
   for(var p=0;p<projects.length;p++){ var pr=projects[p], od=pr.ohDays||[]; for(var j=0;j<od.length;j++){ var d=od[j]; if(!d||d.date!==date) continue; var amt=(Number(d.teams)||1)*(Number(d.rate)>0?Number(d.rate):DAILY_OVERHEAD); if(pids.indexOf(pr.id)>=0){ charged[pr.id]=(charged[pr.id]||0)+amt; chTot+=amt; } else other+=amt; } }
@@ -4274,7 +4313,7 @@ function wlOhHoursPlan(date){
   return {date:date,teams:teams,helpers:dh.helpers,pool:pool,rows:rows,done:done};
 }
 // Days in the last 60 that had hours on 2+ jobs and are not yet split by hours
-function wlOhHoursDays(){ var seen={}, out=[], lim=Date.now()-60*86400000; for(var i=0;i<entries.length;i++){ var e=entries[i]; if(!e||!e.endTime||!e.projectId||!e.startTime) continue; var t=new Date(e.startTime).getTime(); if(t<lim) continue; var d=wlOhDate(e.startTime); (seen[d]=seen[d]||{})[e.projectId]=1; }
+function wlOhHoursDays(){ var seen={}, out=[], lim=Date.now()-60*86400000; for(var i=0;i<entries.length;i++){ var e=entries[i]; if(!e||!e.endTime||!e.projectId||!e.startTime) continue; var t=new Date(e.startTime).getTime(); if(t<lim) continue; var _pj=null; for(var _q=0;_q<projects.length;_q++) if(projects[_q].id===e.projectId){ _pj=projects[_q]; break; } if(_pj&&wlOhIsAuto(_pj)) continue; var d=wlOhDate(e.startTime); (seen[d]=seen[d]||{})[e.projectId]=1; }
   for(var d2 in seen){ if(Object.keys(seen[d2]).length<2) continue; if(wlOhHrsSkipped(d2)) continue; var pl=wlOhHoursPlan(d2); if(pl&&pl.rows.length>=2&&!pl.done) out.push(pl); }
   out.sort(function(a,b){ return a.date<b.date?1:-1; }); return out; }
 function wlOhHoursHtml(){ var L=wlOhHoursDays(); if(!L.length) return '';
@@ -6047,7 +6086,7 @@ function addProject(){
     rb2Boards:parseFloat(document.getElementById('proj-rb2-boards').value)||0,
     rb1Boards:parseFloat(document.getElementById('proj-rb1-boards').value)||0
   };
-  db.collection('projects').add({name:name,client:client||null,desc:desc,budget:budget,overhead:overhead,ohDays:ohDays,start:start,end:end||null,status:'active',helpers:helpers.filter(wlHOn).map(function(h){return h.id;}),matBudget:matBudget,createdAt:new Date().toISOString()});
+  db.collection('projects').add({name:name,client:client||null,desc:desc,budget:budget,overhead:0,ohDays:[],ohAuto:true,start:start,end:end||null,status:'active',helpers:helpers.filter(wlHOn).map(function(h){return h.id;}),matBudget:matBudget,createdAt:new Date().toISOString()});
   document.getElementById('proj-name').value=''; document.getElementById('proj-client').value=''; document.getElementById('proj-budget').value=''; document.getElementById('proj-end').value='';
   document.getElementById('proj-cc-sqft').value=''; document.getElementById('proj-cc-inch').value=''; document.getElementById('proj-oc-sqft').value=''; document.getElementById('proj-oc-inch').value='';
   document.getElementById('proj-cel-bags').value=''; document.getElementById('proj-rox-bags').value=''; document.getElementById('proj-fbg-bags').value='';
@@ -6234,8 +6273,9 @@ function openEditProj(id){
   if(ohDays.length===0&&p.workingDays){
     for(var di=0;di<p.workingDays;di++) ohDays.push({date:'',teams:p.teamsOnJob||1});
   }
-  ohDays.forEach(function(d){ addOHDayRow('ep',d.date,d.teams,d.rate,d.ok); });
+  ohDays.forEach(function(d){ if(!d.auto) addOHDayRow('ep',d.date,d.teams,d.rate,d.ok); });
   updateOHPreview('ep');
+  try{ document.getElementById('ep-oh-auto').checked=wlOhIsAuto(p); wlOhEpMode(); }catch(e){}
   document.getElementById('ep-start').value=p.start?localDateStr(parseLocalDate(p.start)):'';
   document.getElementById('ep-end').value=p.end?localDateStr(parseLocalDate(p.end)):'';
   // Material budget
@@ -6259,11 +6299,20 @@ function openEditProj(id){
 }
 window.openEditProj=openEditProj;
 
+// Edit project: automatic overhead on/off. Automatic shows the days and amounts it charged (read only).
+function wlOhEpMode(){ var on=document.getElementById('ep-oh-auto').checked, ab=document.getElementById('ep-oh-autobox'), mb=document.getElementById('ep-oh-manualbox');
+  if(mb) mb.style.display=on?'none':''; if(!ab) return; ab.style.display=on?'block':'none'; if(!on) return;
+  var rows=(wlOhAutoAll()[editingProjId]||[]), tot=0; rows.forEach(function(r){ tot+=r.rate; });
+  ab.innerHTML='<div style="font-weight:800;color:#1a6b2a;margin-bottom:4px">Total overhead '+fmtC(tot)+' · '+rows.length+' day'+(rows.length!==1?'s':'')+'</div>'+
+    (rows.length?rows.map(function(r){ return '<div style="display:flex;justify-content:space-between;padding:2px 0"><span>'+wlOhFmtDate(r.date)+' · '+fmtD(r.mins)+'</span><b>'+fmtC(r.rate)+'</b></div>'; }).join(''):'<div style="color:var(--muted)">No hours yet. Each day with hours takes the company day ('+fmtC(wlOhCap())+'), shared by hours with other jobs that day.</div>')+
+    '<div style="color:var(--muted);margin-top:4px">From the hours: nothing to add by hand.</div>'; }
+window.wlOhEpMode=wlOhEpMode;
 function saveEditProject(){
   if(!editingProjId) return;
   var name=document.getElementById('ep-name').value.trim(), client=document.getElementById('ep-client').value.trim(), desc=document.getElementById('ep-desc').value.trim(), budget=parseFloat(document.getElementById('ep-budget').value)||0, start=document.getElementById('ep-start').value, end=document.getElementById('ep-end').value;
-  var ohDays=getOHDays('ep');
-  var _dup=wlOhDupes(ohDays); if(_dup.length){ return showToast('Same day twice in Overhead days ('+_dup.map(wlOhFmtDate).join(', ')+') — remove the duplicate','err'); }
+  var _ohAuto=!!(document.getElementById('ep-oh-auto')&&document.getElementById('ep-oh-auto').checked);
+  var ohDays=_ohAuto?((wlOhAutoAll()[editingProjId]||[]).map(function(r){ return {date:r.date,teams:1,rate:r.rate,auto:true}; })):getOHDays('ep');
+  var _dup=_ohAuto?[]:wlOhDupes(ohDays); if(_dup.length){ return showToast('Same day twice in Overhead days ('+_dup.map(wlOhFmtDate).join(', ')+') — remove the duplicate','err'); }
   var overhead=calcOHTotal(ohDays);
   if(!name) return showToast('Enter a name','err');
   var _pm=(function(){ try{ var _p0=projects.filter(function(x){return x.id===editingProjId;})[0]; return (_p0&&_p0.matBudget)||{}; }catch(e){ return {}; } })();
@@ -6284,7 +6333,7 @@ function saveEditProject(){
     fbSqft:parseFloat(document.getElementById('ep-fb-sqft').value)||0
   };
   var _fk=['cc','oc']; for(var _fi=0;_fi<2;_fi++){ var _o=_pm[_fk[_fi]]||{}, _n=matBudget[_fk[_fi]]; if(_o.manual||(Number(_o.sqft)||0)!==_n.sqft||(Number(_o.inch)||0)!==_n.inch||(Number(_o.bfPerSet)||_n.bfPerSet)!==_n.bfPerSet) _n.manual=true; }
-  db.collection('projects').doc(editingProjId).update({name:name,client:client||null,clientPhone:(document.getElementById('ep-phone').value.trim()||null),clientEmail:(document.getElementById('ep-email').value.trim()||null),desc:desc,budget:budget,overhead:overhead,ohDays:ohDays,start:start,end:end||null,matBudget:matBudget});
+  db.collection('projects').doc(editingProjId).update({name:name,client:client||null,clientPhone:(document.getElementById('ep-phone').value.trim()||null),clientEmail:(document.getElementById('ep-email').value.trim()||null),desc:desc,budget:budget,overhead:overhead,ohDays:ohDays,ohAuto:_ohAuto,start:start,end:end||null,matBudget:matBudget});
   closeModal('modal-edit-project');
   showToast('Project updated! ✅');
 }
