@@ -1074,7 +1074,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--green);box-shadow:0 0
 
       <!-- Save button -->
       <button onclick="saveSettings()" class="btn" style="width:100%;padding:14px;font-size:15px;margin-bottom:20px">✓ Save Settings</button>
-      <div id="wl-build" style="text-align:center;font-size:11px;color:var(--muted);font-family:var(--font-m);margin:-8px 0 20px">build v20261229-1800</div>
+      <div id="wl-build" style="text-align:center;font-size:11px;color:var(--muted);font-family:var(--font-m);margin:-8px 0 20px">build v20261229-1900</div>
     </div>
 
     <!-- PROJECTS -->
@@ -2677,7 +2677,7 @@ window.wlHelperListen=wlHelperListen;
 // Every helper sees every ACTIVE job. A helper only loads the jobs where he is on the list, and there was
 // no screen to put him there — so the helper's job picker was empty. The office app now keeps the list complete
 // (new jobs, jobs sent by FieldBid, new helpers). Finished/paused jobs are left as they are.
-var _wlAaT=null, _wlAaDone={}, WL_BUILD='20261229-1800';
+var _wlAaT=null, _wlAaDone={}, WL_BUILD='20261229-1900';
 function wlAaMissing(){ var out=[], ids=[], i, j; for(i=0;i<helpers.length;i++) if(wlHOn(helpers[i])) ids.push(helpers[i].id);
   for(i=0;i<projects.length;i++){ var p=projects[i]; if((p.status||'active')!=='active') continue;
     var cur=Array.isArray(p.helpers)?p.helpers:[], add=[]; for(j=0;j<ids.length;j++){ if(cur.indexOf(ids[j])<0) add.push(ids[j]); }
@@ -4215,15 +4215,19 @@ function wlOhCap(){ return Math.round(DAILY_OVERHEAD*NUM_TEAMS*100)/100; }
 var WL_OH_AUTO_FROM='2026-12-28';
 function wlOhIsAuto(p){ if(!p) return false; if(p.ohAuto===true) return true; if(p.ohAuto===false) return false; var c=String(p.createdAt||''); return !!c&&c.slice(0,10)>=WL_OH_AUTO_FROM; }
 window.wlOhIsAuto=wlOhIsAuto;
-function wlOhAutoAll(){ var auto={}, i; for(i=0;i<projects.length;i++) if(wlOhIsAuto(projects[i])) auto[projects[i].id]=1;
-  var byDay={};   // date → {pid: minutes} for automatic jobs
-  for(i=0;i<entries.length;i++){ var e=entries[i]; if(!e||!e.endTime||!e.projectId||!e.startTime||!auto[e.projectId]) continue; var m=gMin(e); if(!(m>0)) continue; var d=wlOhDate(e.startTime); var D=byDay[d]||(byDay[d]={}); D[e.projectId]=(D[e.projectId]||0)+m; }
+function wlOhAutoAll(){ var auto={}, has={}, i; for(i=0;i<projects.length;i++){ has[projects[i].id]=1; if(wlOhIsAuto(projects[i])) auto[projects[i].id]=1; }
+  // Hours of EVERY job count in the day's split; automatic jobs take their share by hours. The share of an older
+  // (manual) job is never put on an automatic job: it stays with the old job (the day set by hand) or uncharged.
+  var byDay={}, totDay={};
+  for(i=0;i<entries.length;i++){ var e=entries[i]; if(!e||!e.endTime||!e.projectId||!e.startTime||!has[e.projectId]) continue; var m=gMin(e); if(!(m>0)) continue; var d=wlOhDate(e.startTime);
+    totDay[d]=(totDay[d]||0)+m; if(!auto[e.projectId]) continue; var D=byDay[d]||(byDay[d]={}); D[e.projectId]=(D[e.projectId]||0)+m; }
   var manual={};  // date → $ already charged by hand on other jobs
   for(i=0;i<projects.length;i++){ var p=projects[i]; if(auto[p.id]) continue; var od=p.ohDays||[]; for(var j=0;j<od.length;j++){ var r=od[j]; if(!r||!r.date||!byDay[r.date]) continue; manual[r.date]=(manual[r.date]||0)+(Number(r.teams)||1)*(Number(r.rate)>0?Number(r.rate):DAILY_OVERHEAD); } }
   var out={}, cap=wlOhCap();
-  for(var d2 in byDay){ var D2=byDay[d2], tot=0, pid; for(pid in D2) tot+=D2[pid]; var pool=Math.max(0,Math.round((cap-(manual[d2]||0))*100)/100); if(!tot||!pool) continue;
+  for(var d2 in byDay){ var D2=byDay[d2], tot=totDay[d2]||0, am=0, pid; for(pid in D2) am+=D2[pid]; if(!tot||!am) continue;
+    var want=cap*am/tot, avail=Math.max(0,cap-(manual[d2]||0)), pool=Math.round(Math.min(want,avail)*100)/100; if(!pool) continue;
     var ids=Object.keys(D2).sort(), acc=0;
-    for(var k=0;k<ids.length;k++){ var sh=(k===ids.length-1)?Math.round((pool-acc)*100)/100:Math.round(pool*D2[ids[k]]/tot*100)/100; acc+=sh;
+    for(var k=0;k<ids.length;k++){ var sh=(k===ids.length-1)?Math.round((pool-acc)*100)/100:Math.round(pool*D2[ids[k]]/am*100)/100; acc+=sh;
       (out[ids[k]]=out[ids[k]]||[]).push({date:d2,teams:1,rate:sh,auto:true,mins:D2[ids[k]]}); } }
   for(var q in out) out[q].sort(function(a,b){ return a.date<b.date?-1:1; });
   return out; }
