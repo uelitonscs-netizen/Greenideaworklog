@@ -1074,7 +1074,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--green);box-shadow:0 0
 
       <!-- Save button -->
       <button onclick="saveSettings()" class="btn" style="width:100%;padding:14px;font-size:15px;margin-bottom:20px">✓ Save Settings</button>
-      <div id="wl-build" style="text-align:center;font-size:11px;color:var(--muted);font-family:var(--font-m);margin:-8px 0 20px">build v20261229-1900</div>
+      <div id="wl-build" style="text-align:center;font-size:11px;color:var(--muted);font-family:var(--font-m);margin:-8px 0 20px">build v20261230-1200</div>
     </div>
 
     <!-- PROJECTS -->
@@ -1544,23 +1544,24 @@ function _applySettings(saved){
   if(saved.otThreshold) OT_THRESHOLD_MINS = saved.otThreshold * 60;
   if(saved.otMult) OT_MULTIPLIER = saved.otMult;
 }
+// The cloud copy (wl_config/settings) is the one that counts: every device takes it on start and when the app
+// comes back, so the PC, the phone and the iPad always use the same overhead. Until it has been read, the
+// automatic overhead is not saved (wlOhAutoSync waits for _wlSetCloud), so an old value on one device never
+// overwrites what another device saved.
+window._wlSetCloud=false;
+function wlLoadCloudSettings(){
+  try{ db.collection('wl_config').doc('settings').get().then(function(doc){
+    var had=localStorage.getItem('wl_settings')||'';
+    if(doc&&doc.exists){ var fs=doc.data()||{}; _applySettings(fs); var js=JSON.stringify(fs);
+      if(js!==had){ localStorage.setItem('wl_settings',js); if(!had) showToast('Settings restored from cloud ✅'); try{ if(document.getElementById('set-monthly-oh')&&typeof renderSettings==='function') renderSettings(); }catch(e){} } }
+    window._wlSetCloud=true; try{ refreshView(); }catch(e){}
+  }).catch(function(){}); }catch(e){}
+}
+window.wlLoadCloudSettings=wlLoadCloudSettings;
 (function(){
   var saved = JSON.parse(localStorage.getItem('wl_settings')||'{}');
-  var hasLocal = !!(saved.monthlyOH || saved.workDays || saved.otThreshold);
-  if(hasLocal){
-    _applySettings(saved);
-  } else {
-    // localStorage empty (cache cleared) - load from Firestore
-    db.collection('wl_config').doc('settings').get().then(function(doc){
-      if(doc.exists){
-        var fs = doc.data();
-        _applySettings(fs);
-        // Restore to localStorage
-        localStorage.setItem('wl_settings', JSON.stringify(fs));
-        showToast('Settings restored from cloud ✅');
-      }
-    }).catch(function(){});
-  }
+  if(saved.monthlyOH || saved.workDays || saved.otThreshold) _applySettings(saved);   // start with the last copy, then the cloud
+  wlLoadCloudSettings();
 })();
 
 // ── UTILS ──────────────────────────────────────────────
@@ -2046,7 +2047,8 @@ function wlHResume(){
   var away=_wlHiddenAt?Date.now()-_wlHiddenAt:0; _wlHiddenAt=0;
   // Office / partner screens: after a while in the background the phone can keep a stale connection that no longer
   // receives what was changed on another device (e.g. the PC). Reconnect so the latest data comes in at once.
-  if(window._listenersStarted){ if(away>60000){ try{ db.disableNetwork().then(function(){ return db.enableNetwork(); }).catch(function(){ try{ db.enableNetwork(); }catch(e){} }); }catch(e){} } return; }
+  if(window._listenersStarted){ if(away>60000){ try{ wlLoadCloudSettings(); }catch(e){} }
+    if(away>60000){ try{ db.disableNetwork().then(function(){ return db.enableNetwork(); }).catch(function(){ try{ db.enableNetwork(); }catch(e){} }); }catch(e){} } return; }
   if(away>5*60000&&_wlHelperId){ try{ db.disableNetwork().then(function(){ return db.enableNetwork(); }).catch(function(){ try{ db.enableNetwork(); }catch(e){} }); }catch(e){} }
   wlqFlush(); wlqBadge();
   try{ if(currentHelper&&document.querySelector('#screen-helper.active')) startGeofence(); }catch(e){}
@@ -2677,7 +2679,7 @@ window.wlHelperListen=wlHelperListen;
 // Every helper sees every ACTIVE job. A helper only loads the jobs where he is on the list, and there was
 // no screen to put him there — so the helper's job picker was empty. The office app now keeps the list complete
 // (new jobs, jobs sent by FieldBid, new helpers). Finished/paused jobs are left as they are.
-var _wlAaT=null, _wlAaDone={}, WL_BUILD='20261229-1900';
+var _wlAaT=null, _wlAaDone={}, WL_BUILD='20261230-1200';
 function wlAaMissing(){ var out=[], ids=[], i, j; for(i=0;i<helpers.length;i++) if(wlHOn(helpers[i])) ids.push(helpers[i].id);
   for(i=0;i<projects.length;i++){ var p=projects[i]; if((p.status||'active')!=='active') continue;
     var cur=Array.isArray(p.helpers)?p.helpers:[], add=[]; for(j=0;j<ids.length;j++){ if(cur.indexOf(ids[j])<0) add.push(ids[j]); }
@@ -4236,7 +4238,7 @@ window.wlOhAutoAll=wlOhAutoAll;
 var _wlOhAutoT=null;
 function wlOhAutoSoon(){ clearTimeout(_wlOhAutoT); _wlOhAutoT=setTimeout(wlOhAutoSync,3000); }
 function wlOhAutoSync(){
-  try{ if(String(wlLsGet('wl_session')||'')!=='admin') return; if(!window._listenersStarted) return; if(typeof _wlOc!=='undefined'&&_wlOc.got&&!(_wlOc.got.entries&&_wlOc.got.projects)) return; }catch(e){ return; }
+  try{ if(String(wlLsGet('wl_session')||'')!=='admin') return; if(!window._listenersStarted) return; if(!window._wlSetCloud){ try{ wlLoadCloudSettings(); }catch(e){} return; } if(typeof _wlOc!=='undefined'&&_wlOc.got&&!(_wlOc.got.entries&&_wlOc.got.projects)) return; }catch(e){ return; }
   var A=wlOhAutoAll(), batch=db.batch(), n=0;
   for(var i=0;i<projects.length;i++){ var p=projects[i]; if(!wlOhIsAuto(p)) continue;
     var rows=(A[p.id]||[]).map(function(r){ return {date:r.date,teams:1,rate:r.rate,auto:true}; }), tot=calcOHTotal(rows);
