@@ -439,6 +439,9 @@ input:focus,select:focus,textarea:focus{border-color:var(--green);box-shadow:0 0
 .wl-jt-pl{font-family:var(--font-d);font-weight:800;font-size:14px;white-space:nowrap;}
 .wl-jt-pl.pos{color:var(--green);}
 .wl-jt-pl.neg{color:var(--red);}
+.wl-mtag{display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:800;white-space:nowrap;line-height:1.5}
+.wl-sum-pct span.wl-mtag{font-size:10.5px;line-height:1.5;margin-left:4px}.wl-sum-pct span.wl-mtag.low{color:#c2410c}.wl-sum-pct span.wl-mtag.avg{color:#a16207}.wl-sum-pct span.wl-mtag.high{color:#15803d}.wl-sum-pct span.wl-mtag.loss{color:#b91c1c}
+.wl-mtag.low{background:#ffedd5;color:#c2410c}.wl-mtag.avg{background:#fef9c3;color:#a16207}.wl-mtag.high{background:#dcfce7;color:#15803d}.wl-mtag.loss{background:#fee2e2;color:#b91c1c}
 .wl-jt-bar{display:flex;height:9px;border-radius:99px;background:#dfe4dc;overflow:hidden;margin-top:10px;}
 .wl-jt-bar i{display:block;height:100%;}
 .wl-jt-leg{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:6px;font-size:12px;color:var(--muted);}
@@ -1074,7 +1077,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--green);box-shadow:0 0
 
       <!-- Save button -->
       <button onclick="saveSettings()" class="btn" style="width:100%;padding:14px;font-size:15px;margin-bottom:20px">✓ Save Settings</button>
-      <div id="wl-build" style="text-align:center;font-size:11px;color:var(--muted);font-family:var(--font-m);margin:-8px 0 20px">build v20261230-1200</div>
+      <div id="wl-build" style="text-align:center;font-size:11px;color:var(--muted);font-family:var(--font-m);margin:-8px 0 20px">build v20270101-1200</div>
     </div>
 
     <!-- PROJECTS -->
@@ -2679,7 +2682,7 @@ window.wlHelperListen=wlHelperListen;
 // Every helper sees every ACTIVE job. A helper only loads the jobs where he is on the list, and there was
 // no screen to put him there — so the helper's job picker was empty. The office app now keeps the list complete
 // (new jobs, jobs sent by FieldBid, new helpers). Finished/paused jobs are left as they are.
-var _wlAaT=null, _wlAaDone={}, WL_BUILD='20261230-1200';
+var _wlAaT=null, _wlAaDone={}, WL_BUILD='20270101-1200';
 function wlAaMissing(){ var out=[], ids=[], i, j; for(i=0;i<helpers.length;i++) if(wlHOn(helpers[i])) ids.push(helpers[i].id);
   for(i=0;i<projects.length;i++){ var p=projects[i]; if((p.status||'active')!=='active') continue;
     var cur=Array.isArray(p.helpers)?p.helpers:[], add=[]; for(j=0;j<ids.length;j++){ if(cur.indexOf(ids[j])<0) add.push(ids[j]); }
@@ -3677,7 +3680,7 @@ function wlJobTopHtml(p,laborCost,extraCost){
     var oh=p.overhead||0, _dp=wlDispPending(p).amt, profit=budget-laborCost-extraCost-oh-_dp, cost=laborCost+extraCost+oh+_dp, scale=Math.max(budget,cost);
     var pc=function(x){return (100*Math.max(0,x)/scale).toFixed(2)+'%';};
     h+='<div class="wl-jt-con"><div class="wl-jt-row"><span class="wl-jt-lbl">Contract</span>'+(p.source==='fieldbid'?'<span class="wl-jt-src">FieldBid estimate</span>':'')+'</div>'+
-       '<div class="wl-jt-row"><span class="wl-jt-amt">'+fmtC(budget)+'</span><span class="wl-jt-pl '+(profit>=0?'pos':'neg')+'">'+(profit>=0?'+':'−')+fmtC(Math.abs(profit))+(profit>=0?' profit':' loss')+'</span></div>'+
+       '<div class="wl-jt-row"><span class="wl-jt-amt">'+fmtC(budget)+'</span><span class="wl-jt-pl '+(profit>=0?'pos':'neg')+'">'+(profit>=0?'+':'−')+fmtC(Math.abs(profit))+(profit>=0?' profit':' loss')+'</span></div>'+(budget>0?'<div class="wl-jt-row" style="justify-content:flex-end;margin-top:2px">'+wlMarginTag(profit,budget)+'</div>':'')+
        '<div class="wl-jt-bar"><i style="width:'+pc(laborCost)+';background:#2b8a46"></i><i style="width:'+pc(extraCost)+';background:#97c459"></i><i style="width:'+pc(oh)+';background:#b4b2a9"></i><i style="width:'+pc(_dp)+';background:#d9a441"></i></div>'+
        '<div class="wl-jt-leg"><span><b style="background:#2b8a46"></b>Labor '+fmtC(laborCost)+'</span><span><b style="background:#97c459"></b>Materials '+fmtC(extraCost)+'</span>'+(oh>0?'<span><b style="background:#b4b2a9"></b>Overhead '+fmtC(oh)+'</span>':'')+(_dp>0?'<span><b style="background:#d9a441"></b>Disposal (planned) '+fmtC(_dp)+'</span>':'')+'</div>'+
        (cost>budget?'<div class="wl-jt-over">Costs are '+fmtC(cost-budget)+' over the contract</div>':'')+'</div>';
@@ -4208,6 +4211,9 @@ window.wlAccExclude=wlAccExclude;
 // A day may carry its own $/team ("rate"); without it the Settings value is used.
 function wlOhP2(n){ return (n<10?'0':'')+n; }
 function wlOhDate(ts){ var d=new Date(ts); return d.getFullYear()+'-'+wlOhP2(d.getMonth()+1)+'-'+wlOhP2(d.getDate()); }
+// Margin tag: below 10% below avg · 10–20% average · 20%+ above avg · negative = loss (same as the monthly e-mail)
+function wlMarginTag(profit,budget){ if(!(budget>0)) return ''; var m=profit/budget*100, c=m<0?'loss':m<10?'low':m<20?'avg':'high', t=m<0?'loss':m<10?'below avg':m<20?'average':'above avg';
+  return '<span class="wl-mtag '+c+'">'+(Math.round(m*10)/10).toFixed(1)+'% · '+t+'</span>'; }
 function wlOhCap(){ return Math.round(DAILY_OVERHEAD*NUM_TEAMS*100)/100; }
 // ══ AUTOMATIC OVERHEAD (jobs created from WL_OH_AUTO_FROM on, or switched on in Edit project) ══
 // Every day with hours, the company day (monthly overhead ÷ working days) is shared by the automatic jobs
@@ -4461,7 +4467,7 @@ function wlCardSummary(p){
   return '<div class="wl-sum-top"><span class="wl-sum-name">'+wlEsc(p.name||'')+'</span><span class="wl-sum-st">'+(SL[st]||st)+'</span></div>'+
     '<div class="wl-sum-sub">'+sub.join(' · ')+'</div>'+
     (budget>0?'<div class="wl-sum-money"><span><b>'+fmtC(budget)+'</b> contract</span><span class="'+(profit>=0?'good':'bad')+'"><b>'+(profit>=0?'+':'−')+fmtC(Math.abs(profit))+'</b> '+(profit>=0?'profit':'loss')+'</span></div>'+
-    '<div class="wl-sum-bar"><i style="width:'+pct+'%;background:'+(pct>100?'var(--red)':(pct>85?'#d9a23b':'var(--green)'))+'"></i></div><div class="wl-sum-pct">costs '+pct+'% of contract<span>›</span></div>':'<div class="wl-sum-pct">no contract value yet<span>›</span></div>');
+    '<div class="wl-sum-bar"><i style="width:'+pct+'%;background:'+(pct>100?'var(--red)':(pct>85?'#d9a23b':'var(--green)'))+'"></i></div><div class="wl-sum-pct"><i style="font-style:normal">costs '+pct+'% of contract'+wlMarginTag(profit,budget)+'</i><span>›</span></div>':'<div class="wl-sum-pct">no contract value yet<span>›</span></div>');
 }
 function wlCollapseCards(){
   var list=document.getElementById('projects-list'); if(!list) return;
