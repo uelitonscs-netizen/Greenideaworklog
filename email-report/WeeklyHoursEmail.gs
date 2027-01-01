@@ -291,7 +291,13 @@ function wlBuildMonthly(data, range) {
   var th = 'style="text-align:left;padding:6px 8px;border-bottom:2px solid #1a6b2a;font-size:12px;color:#14532d"', td = 'style="padding:6px 8px;border-bottom:1px solid #e5e7eb;font-size:13px"', tdr = 'style="padding:6px 8px;border-bottom:1px solid #e5e7eb;font-size:13px;text-align:right"';
   function sec(t) { return '<div style="margin:22px 0 6px;font-size:15px;font-weight:bold;color:#14532d">' + t + '</div>'; }
   function kpi(v, l, c) { return '<td style="padding:10px;border:1px solid #e5e7eb;border-radius:8px;text-align:center;width:25%"><div style="font-size:18px;font-weight:bold;color:' + (c || '#111') + '">' + v + '</div><div style="font-size:11px;color:#666">' + l + '</div></td>'; }
-  var mc = function (v) { return v >= 20 ? '#15803d' : v >= 10 ? '#b45309' : '#b91c1c'; };
+  // Margin level: below 10% below avg, 10-20% average, 20%+ above avg; red only for a loss.
+  var mc = function (v) { return v < 0 ? '#b91c1c' : v >= 20 ? '#15803d' : v >= 10 ? '#a16207' : '#c2410c'; };
+  var mtag = function (v) {
+    var L = v < 0 ? ['loss', '#fee2e2', '#b91c1c'] : v < 10 ? ['below avg', '#ffedd5', '#c2410c'] : v < 20 ? ['average', '#fef9c3', '#a16207'] : ['above avg', '#dcfce7', '#15803d'];
+    return '<span style="display:inline-block;margin-top:3px;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:bold;white-space:nowrap;background:' + L[1] + ';color:' + L[2] + '">' + v.toFixed(1) + '% · ' + L[0] + '</span>';
+  };
+  var pc = function (v) { return v < 0 ? '#b91c1c' : '#111'; };
   var html = '<div style="font-family:Arial,Helvetica,sans-serif;max-width:720px;color:#111">' +
     '<div style="background:#14532d;color:#fff;padding:14px 18px;border-radius:10px 10px 0 0"><div style="font-size:12px;opacity:.8;letter-spacing:.08em">GREEN IDEA INSULATION · WORKLOG</div><div style="font-size:20px;font-weight:bold;margin-top:2px">Monthly summary · ' + esc(label) + '</div></div>' +
     '<div style="padding:14px 18px;border:1px solid #e5e7eb;border-top:none;border-radius:0 0 10px 10px">' +
@@ -316,11 +322,11 @@ function wlBuildMonthly(data, range) {
   if (!done.length) html += '<p style="font-size:13px;color:#666">No job marked Done with its last work day in this month.</p>';
   else {
     html += '<table style="border-collapse:collapse;width:100%"><tr><th ' + th + '>Job (lowest margin first)</th><th ' + th + ' align="right">Contract</th><th ' + th + ' align="right">Labor</th><th ' + th + ' align="right">Materials</th><th ' + th + ' align="right">Profit</th></tr>';
-    done.forEach(function (j) { html += '<tr><td ' + td + '><b>' + esc(j.name) + '</b><br><span style="color:#777;font-size:11px">' + esc(j.client) + (j.oh ? ' · overhead ' + money(j.oh) : '') + '</span></td><td ' + tdr + '>' + money(j.budget) + '</td><td ' + tdr + '>' + money(j.labor) + '</td><td ' + tdr + '>' + money(j.mat) + '</td><td ' + tdr + '><b style="color:' + mc(j.margin) + '">' + money(j.profit) + '</b><br><span style="font-size:11px;color:' + mc(j.margin) + '">' + j.margin.toFixed(1) + '%</span></td></tr>'; });
-    html += '<tr><td style="padding:8px;font-weight:bold;border-top:2px solid #1a6b2a">Total</td><td style="padding:8px;text-align:right;font-weight:bold;border-top:2px solid #1a6b2a">' + money(D.budget) + '</td><td colspan="2" style="border-top:2px solid #1a6b2a"></td><td style="padding:8px;text-align:right;font-weight:bold;border-top:2px solid #1a6b2a;color:' + mc(D.budget ? D.profit / D.budget * 100 : 0) + '">' + money(D.profit) + '</td></tr></table>';
+    done.forEach(function (j) { html += '<tr><td ' + td + '><b>' + esc(j.name) + '</b><br><span style="color:#777;font-size:11px">' + esc(j.client) + (j.oh ? ' · overhead ' + money(j.oh) : '') + '</span></td><td ' + tdr + '>' + money(j.budget) + '</td><td ' + tdr + '>' + money(j.labor) + '</td><td ' + tdr + '>' + money(j.mat) + '</td><td ' + tdr + '><b style="color:' + pc(j.profit) + '">' + money(j.profit) + '</b><br>' + mtag(j.margin) + '</td></tr>'; });
+    html += '<tr><td style="padding:8px;font-weight:bold;border-top:2px solid #1a6b2a">Total</td><td style="padding:8px;text-align:right;font-weight:bold;border-top:2px solid #1a6b2a">' + money(D.budget) + '</td><td colspan="2" style="border-top:2px solid #1a6b2a"></td><td style="padding:8px;text-align:right;font-weight:bold;border-top:2px solid #1a6b2a;color:' + pc(D.profit) + '">' + money(D.profit) + '<br>' + mtag(D.budget ? D.profit / D.budget * 100 : 0) + '</td></tr></table>';
     html += sec('🏢 By client');
     html += '<table style="border-collapse:collapse;width:100%"><tr><th ' + th + '>Client</th><th ' + th + ' align="right">Jobs</th><th ' + th + ' align="right">Revenue</th><th ' + th + ' align="right">Profit</th><th ' + th + ' align="right">Margin</th></tr>';
-    clients.forEach(function (c) { var mg = c.budget ? c.profit / c.budget * 100 : 0; html += '<tr><td ' + td + '>' + esc(c.client) + '</td><td ' + tdr + '>' + c.n + '</td><td ' + tdr + '>' + money(c.budget) + '</td><td ' + tdr + '>' + money(c.profit) + '</td><td ' + tdr + '><b style="color:' + mc(mg) + '">' + mg.toFixed(1) + '%</b></td></tr>'; });
+    clients.forEach(function (c) { var mg = c.budget ? c.profit / c.budget * 100 : 0; html += '<tr><td ' + td + '>' + esc(c.client) + '</td><td ' + tdr + '>' + c.n + '</td><td ' + tdr + '>' + money(c.budget) + '</td><td ' + tdr + '>' + money(c.profit) + '</td><td ' + tdr + '>' + mtag(mg) + '</td></tr>'; });
     html += '</table>';
   }
   html += '<p style="margin-top:16px;font-size:12px;color:#777">Same numbers as WorkLog → More → Analytics. <a href="' + WL.appUrl + '">' + WL.appUrl + '</a></p></div></div>';
