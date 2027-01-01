@@ -1077,7 +1077,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--green);box-shadow:0 0
 
       <!-- Save button -->
       <button onclick="saveSettings()" class="btn" style="width:100%;padding:14px;font-size:15px;margin-bottom:20px">✓ Save Settings</button>
-      <div id="wl-build" style="text-align:center;font-size:11px;color:var(--muted);font-family:var(--font-m);margin:-8px 0 20px">build v20270102-1200</div>
+      <div id="wl-build" style="text-align:center;font-size:11px;color:var(--muted);font-family:var(--font-m);margin:-8px 0 20px">build v20270102-1500</div>
     </div>
 
     <!-- PROJECTS -->
@@ -2683,7 +2683,7 @@ window.wlHelperListen=wlHelperListen;
 // Every helper sees every ACTIVE job. A helper only loads the jobs where he is on the list, and there was
 // no screen to put him there — so the helper's job picker was empty. The office app now keeps the list complete
 // (new jobs, jobs sent by FieldBid, new helpers). Finished/paused jobs are left as they are.
-var _wlAaT=null, _wlAaDone={}, WL_BUILD='20270102-1200';
+var _wlAaT=null, _wlAaDone={}, WL_BUILD='20270102-1500';
 function wlAaMissing(){ var out=[], ids=[], i, j; for(i=0;i<helpers.length;i++) if(wlHOn(helpers[i])) ids.push(helpers[i].id);
   for(i=0;i<projects.length;i++){ var p=projects[i]; if((p.status||'active')!=='active') continue;
     var cur=Array.isArray(p.helpers)?p.helpers:[], add=[]; for(j=0;j<ids.length;j++){ if(cur.indexOf(ids[j])<0) add.push(ids[j]); }
@@ -3826,6 +3826,16 @@ function wlMatTypeOf(desc){ var d=String(desc||'').toLowerCase(); if(!d) return 
   if(has(_WL_MATKW.fg)) return 'Fiberglass';
   return ''; }
 window.wlMatTypeOf=wlMatTypeOf;
+// Material that has no type on purpose (spread by effort): fire blocking, ignition barrier, disposal, supplies
+function wlMatNoTypeOk(desc){ var d=String(desc||'').toLowerCase(); if(wlIsFbDesc(d)) return true; function has(a){ for(var i=0;i<a.length;i++) if(a[i].length>=2&&d.indexOf(a[i])>=0) return true; return false; }
+  return has(_WL_MATKW.ign)||has(_WL_MATKW.dumpster)||/plastic|\bpoly\b|plywood|baffle|membrane|dome|wrap|tape|staple|suppl|glue|sealant|\bcans?\b|caulk|foil|screw|nail/.test(d); }
+// FieldBid estimate: material cost of each type, item by item (matBudget.detail)
+function wlEstMatByType(p){ var det=(p.matBudget&&Array.isArray(p.matBudget.detail))?p.matBudget.detail:[], o={}, unk=0, tot=0;
+  for(var i=0;i<det.length;i++){ var it=det[i]; if(!it) continue; var c=Number(it.cost)||0; if(!(c>0)) continue; var k=String(it.key||''), t='';
+    if(k==='ccSet'||k==='ocSet') t='Spray foam'; else if(/^cel/.test(k)) t='Cellulose'; else if(/^fgR/.test(k)) t='Fiberglass'; else if(/^mwR/.test(k)) t='Mineral wool'; else if(/^fb\d?$/.test(k)) t='Foam board';
+    if(t) o[t]=(o[t]||0)+c; else unk+=c; tot+=c; }
+  return tot>0?{t:o,unk:unk,tot:tot}:null; }
+window.wlEstMatByType=wlEstMatByType;
 function wlSingleType(p){ var sq=wlSqByType(p); if(!sq) return ''; var tot=0,k,best='',bv=0; for(k in sq){ tot+=sq[k]; if(sq[k]>bv){ bv=sq[k]; best=k; } } return bv>=0.8*tot?best:''; }
 // Usual hours per 1,000 sq ft of each type: from finished jobs with one type (80%+ of the sq ft), 2 jobs or more
 function wlEffRates(){ var hs={}, i, out={}, src={};
@@ -3842,17 +3852,17 @@ function wlJobMix(p,R){ var w={}, src='auto', k, tot=0;
   if(!tot){ var sq=wlSqByType(p); if(sq){ R=R||wlEffRates().rate; for(k in sq){ var x=sq[k]*(R[k]||15); if(x>0){ w[k]=x; tot+=x; } } } }
   if(!tot){ var et=(p.estimate&&p.estimate.jobType)||'Other'; w[et]=1; tot=1; src='one'; }
   for(k in w) w[k]=w[k]/tot;
-  var mat={}, matUnk=0; for(var j=0;j<projectExpenses.length;j++){ var x2=projectExpenses[j]; if(x2.projectId!==p.id||!/material/i.test(String(x2.type||''))) continue; var a=Number(x2.amount)||0, t2=wlMatTypeOf(x2.desc); if(t2) mat[t2]=(mat[t2]||0)+a; else matUnk+=a; }
-  return {w:w,mat:mat,matUnk:matUnk,src:src}; }
+  var mat={}, matUnk=0, noType=[]; for(var j=0;j<projectExpenses.length;j++){ var x2=projectExpenses[j]; if(x2.projectId!==p.id||!/material/i.test(String(x2.type||''))) continue; var a=Number(x2.amount)||0, t2=wlMatTypeOf(x2.desc); if(t2) mat[t2]=(mat[t2]||0)+a; else { matUnk+=a; if(!wlMatNoTypeOk(x2.desc)) noType.push({desc:String(x2.desc||'(no description)'),amt:a}); } }
+  return {w:w,mat:mat,matUnk:matUnk,noType:noType,src:src}; }
 window.wlJobMix=wlJobMix;
 function wlMixTxt(w){ var a=[]; for(var k in w) a.push([k,w[k]]); a.sort(function(x,y){ return y[1]-x[1]; }); return a.map(function(x){ return x[0]+' '+Math.round(x[1]*100)+'%'; }).join(' · '); }
 // One accuracy job → one part per type, each with its share of hours, costs, sq ft and contract
 function wlAccParts(j,R){ var M=wlJobMix(j.p,R), parts=[], sqT=wlSqByType(j.p), k, lab=j.lc+j.oh+j.oth, matAll=j.mat;
-  var typesU={}; for(k in M.w) typesU[k]=1; for(k in M.mat) typesU[k]=1;
+  var EM=wlEstMatByType(j.p), typesU={}; for(k in M.w) typesU[k]=1; for(k in M.mat) typesU[k]=1; if(EM) for(k in EM.t) typesU[k]=1;
   var cost={}, ct=0; for(k in typesU){ var wk=M.w[k]||0, mk=(M.mat[k]||0)+M.matUnk*wk; cost[k]={w:wk,m:mk}; ct+=lab*wk+mk; }
-  for(k in cost){ var c=cost[k], cs=ct>0?(lab*c.w+c.m)/ct:c.w, ms=matAll>0?c.m/matAll:c.w; if(!(cs>0)&&!(c.w>0)) continue;
+  for(k in cost){ var c=cost[k], cs=ct>0?(lab*c.w+c.m)/ct:c.w, ms=EM?(((EM.t[k]||0)+EM.unk*c.w)/EM.tot):(matAll>0?c.m/matAll:c.w); if(!(cs>0)&&!(c.w>0)&&!(ms>0)) continue;
     var sqk=(M.src==='auto'&&sqT)?(sqT[k]||0):j.sqft*c.w;
-    parts.push({p:j.p,type:k,share:cs,sqft:sqk,budget:j.budget*cs,estBudget:j.estBudget*cs,lc:j.lc*c.w,lh:j.lh*c.w,eL:j.eL*c.w,eH:j.eH*c.w,hasL:j.hasL&&c.w>0,mat:c.m,eM:j.eM*ms,hasM:j.hasM&&c.m>0,
+    parts.push({p:j.p,type:k,share:cs,sqft:sqk,budget:j.budget*cs,estBudget:j.estBudget*cs,lc:j.lc*c.w,lh:j.lh*c.w,eL:j.eL*c.w,eH:j.eH*c.w,hasL:j.hasL&&c.w>0,mat:c.m,eM:j.eM*ms,hasM:j.hasM&&(c.m>0||j.eM*ms>0),
       oh:j.oh*c.w,eO:j.eO*c.w,hasO:j.hasO&&c.w>0,oth:j.oth*c.w,actCost:j.lc*c.w+c.m+j.oth*c.w+j.oh*c.w,estCost:(j.eL+j.eO)*c.w+j.eM*ms,complete:j.complete,date:j.date,excluded:j.excluded}); }
   return parts; }
 window.wlAccParts=wlAccParts;
@@ -3904,7 +3914,8 @@ function wlEvaHtml(p,laborMin,laborCost,exps){
     h+='<div class="wl-eva-sq"><div><b>'+fmtC(budget/sq)+'</b><span>price / sq ft</span></div><div><b>'+fmtC(estCost/sq)+' → '+fmtC(actCost/sq)+'</b><span>cost / sq ft</span></div><div><b class="'+(mEst===null?'':(mAct<mEst-2?'bad':(mAct>mEst+2?'good':'')))+'">'+(mEst===null?'— → ':mEst+'% → ')+mAct+'%</b><span>margin</span></div></div>';
     h+='<div class="wl-eva-note">'+sq.toLocaleString()+' sq ft estimated'+(function(){ var q=wlSqByType(p); if(!q) return ''; var a=[]; for(var k in q) a.push(k+' '+Math.round(q[k]).toLocaleString()); return ' ('+a.join(' · ')+')'; })()+'</div>';
   }
-  h+='<div class="wl-eva-note">📊 In Analytics: <b>'+wlEsc(wlMixTxt(_cur.w))+'</b> of the hours & overhead'+(_cur.src==='auto'?' (sq ft × usual hours of each type)':(_cur.src==='manual'?' (set by hand)':''))+' · materials as bought'+(function(){ var a=[]; for(var k in _cur.mat) a.push(k+' '+fmtC(_cur.mat[k])); if(_cur.matUnk>0) a.push('other '+fmtC(_cur.matUnk)); return a.length?' ('+a.join(' · ')+')':''; })()+'. <button type="button" class="wl-oh-link" style="display:inline;padding:0;font-size:inherit" onclick="wlMixOpen(\''+p.id+'\')">Change</button></div>';
+  h+='<div class="wl-eva-note">📊 In Analytics: <b>'+wlEsc(wlMixTxt(_cur.w))+'</b> of the hours & overhead'+(_cur.src==='auto'?' (sq ft × usual hours of each type)':(_cur.src==='manual'?' (set by hand)':''))+' · materials as bought'+(function(){ var a=[]; for(var k in _cur.mat) a.push(k+' '+fmtC(_cur.mat[k])); if(_cur.matUnk>0) a.push('other '+fmtC(_cur.matUnk)); return a.length?' ('+a.join(' · ')+')':''; })()+(wlEstMatByType(p)?' vs FieldBid item by item':'')+'. <button type="button" class="wl-oh-link" style="display:inline;padding:0;font-size:inherit" onclick="wlMixOpen(\''+p.id+'\')">Change</button></div>'+
+    (_cur.noType.length?'<div class="wl-eva-note" style="background:#fff7ed;border:1px solid #fed7aa;border-radius:8px;padding:6px 8px;color:#9a3412">⚠ Material without a type: '+_cur.noType.map(function(x){ return '“'+wlEsc(x.desc)+'” '+fmtC(x.amt); }).join(' · ')+'. Write the material in the description (e.g. Rockwool, foam sets, cellulose) so it counts in the right type; for now it is spread by effort.</div>':'');
   return h+'</div>';
 }
 window.wlEvaHtml=wlEvaHtml;
