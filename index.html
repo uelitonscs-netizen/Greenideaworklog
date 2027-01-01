@@ -1077,7 +1077,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--green);box-shadow:0 0
 
       <!-- Save button -->
       <button onclick="saveSettings()" class="btn" style="width:100%;padding:14px;font-size:15px;margin-bottom:20px">✓ Save Settings</button>
-      <div id="wl-build" style="text-align:center;font-size:11px;color:var(--muted);font-family:var(--font-m);margin:-8px 0 20px">build v20270101-1200</div>
+      <div id="wl-build" style="text-align:center;font-size:11px;color:var(--muted);font-family:var(--font-m);margin:-8px 0 20px">build v20270102-1200</div>
     </div>
 
     <!-- PROJECTS -->
@@ -1546,6 +1546,7 @@ function _applySettings(saved){
   if(saved.geoRadius) DEPOT_RADIUS = saved.geoRadius;
   if(saved.otThreshold) OT_THRESHOLD_MINS = saved.otThreshold * 60;
   if(saved.otMult) OT_MULTIPLIER = saved.otMult;
+  if(saved.effRates&&typeof saved.effRates==='object') window._wlEffSet=saved.effRates;
 }
 // The cloud copy (wl_config/settings) is the one that counts: every device takes it on start and when the app
 // comes back, so the PC, the phone and the iPad always use the same overhead. Until it has been read, the
@@ -2682,7 +2683,7 @@ window.wlHelperListen=wlHelperListen;
 // Every helper sees every ACTIVE job. A helper only loads the jobs where he is on the list, and there was
 // no screen to put him there — so the helper's job picker was empty. The office app now keeps the list complete
 // (new jobs, jobs sent by FieldBid, new helpers). Finished/paused jobs are left as they are.
-var _wlAaT=null, _wlAaDone={}, WL_BUILD='20270101-1200';
+var _wlAaT=null, _wlAaDone={}, WL_BUILD='20270102-1200';
 function wlAaMissing(){ var out=[], ids=[], i, j; for(i=0;i<helpers.length;i++) if(wlHOn(helpers[i])) ids.push(helpers[i].id);
   for(i=0;i<projects.length;i++){ var p=projects[i]; if((p.status||'active')!=='active') continue;
     var cur=Array.isArray(p.helpers)?p.helpers:[], add=[]; for(j=0;j<ids.length;j++){ if(cur.indexOf(ids[j])<0) add.push(ids[j]); }
@@ -3806,6 +3807,57 @@ function wlFbuAct(a,id){
 // Estimated = FieldBid's Quote-tab numbers (p.estimate, via Send / Update from FieldBid).
 // Actual = the same figures the P&L above uses (labor with OT, expenses, overhead).
 var WL_JOB_TYPES=['Spray foam','Cellulose','Fiberglass','Mineral wool','Foam board','Other'];
+// ══ JOB MIX: a job can be more than one type of work (Analytics and FieldBid Price check) ══
+// Materials: by what was bought (expense description → type). Hours, labor, overhead and other expenses: by effort,
+// = sq ft of each type (from FieldBid) × the usual hours per 1,000 sq ft of that type (from your finished one-type
+// jobs; a default until there are 2). Contract: by each type's share of the cost. "Mix…" (p.jobMix) sets the split by hand
+// (materials still as bought). p.jobType (one type) = 100% that type.
+var WL_EFF_DEF={'Spray foam':25,'Cellulose':12,'Fiberglass':10,'Mineral wool':12,'Foam board':15,'Other':15};
+var WL_SQ_KEY={sprayFoam:'Spray foam',cellulose:'Cellulose',fiberglass:'Fiberglass',mineralWool:'Mineral wool',foamBoard:'Foam board',other:'Other'};
+window._wlEffSet=window._wlEffSet||{};   // hours per 1,000 sq ft you set (Settings in the cloud: effRates)
+function wlSqByType(p){ var e=p.estimate||{}, sq=e.sqftByType||(p.matBudget&&p.matBudget.sqftByType)||{}, o={}, n=0; for(var k in WL_SQ_KEY){ var v=Number(sq[k])||0; if(v>0){ o[WL_SQ_KEY[k]]=v; n+=v; } } return n>0?o:null; }
+function wlMatTypeOf(desc){ var d=String(desc||'').toLowerCase(); if(!d) return '';
+  if(wlIsFbDesc(d)) return '';
+  function has(a){ for(var i=0;i<a.length;i++) if(a[i].length>=2&&d.indexOf(a[i])>=0) return true; return false; }
+  if(has(_WL_MATKW.cc)||has(_WL_MATKW.oc)||/(cc|oc)|spray ?foam|foam set|sets?/.test(d)) return 'Spray foam';
+  if(has(_WL_MATKW.cel)) return 'Cellulose';
+  if(has(_WL_MATKW.mw)) return 'Mineral wool';
+  if(/foam ?board|rigid|xps|eps|polyiso|rmax|foamular|boards?/.test(d)) return 'Foam board';
+  if(has(_WL_MATKW.fg)) return 'Fiberglass';
+  return ''; }
+window.wlMatTypeOf=wlMatTypeOf;
+function wlSingleType(p){ var sq=wlSqByType(p); if(!sq) return ''; var tot=0,k,best='',bv=0; for(k in sq){ tot+=sq[k]; if(sq[k]>bv){ bv=sq[k]; best=k; } } return bv>=0.8*tot?best:''; }
+// Usual hours per 1,000 sq ft of each type: from finished jobs with one type (80%+ of the sq ft), 2 jobs or more
+function wlEffRates(){ var hs={}, i, out={}, src={};
+  for(i=0;i<projects.length;i++){ var p=projects[i]; if((p.status||'active')!=='completed'||!p.estimate||p.evaExclude||p.jobMix) continue; var t=p.jobType||wlSingleType(p); if(!t) continue; var sq=Number(p.estimate.totalSqft)||0; if(!(sq>0)) continue;
+    var m=0; for(var j=0;j<entries.length;j++){ var en=entries[j]; if(en.projectId===p.id&&en.endTime){ var g=gMin(en); if(g>0) m+=g; } } if(!(m>0)) continue; var H=hs[t]||(hs[t]={h:0,sq:0,n:0}); H.h+=m/60; H.sq+=sq; H.n++; }
+  for(i=0;i<WL_JOB_TYPES.length;i++){ var T=WL_JOB_TYPES[i], set=Number(window._wlEffSet[T])||0, hh=hs[T];
+    if(set>0){ out[T]=set; src[T]='set'; } else if(hh&&hh.n>=2&&hh.sq>0){ out[T]=Math.round(hh.h/hh.sq*1000*10)/10; src[T]='jobs ('+hh.n+')'; } else { out[T]=WL_EFF_DEF[T]; src[T]='default'; } }
+  return {rate:out,src:src}; }
+window.wlEffRates=wlEffRates;
+// The split of one job: w = share of hours / labor / overhead by type, mat = material $ by type, src = how
+function wlJobMix(p,R){ var w={}, src='auto', k, tot=0;
+  if(p.jobMix&&typeof p.jobMix==='object'){ for(k in p.jobMix){ var v=Number(p.jobMix[k])||0; if(v>0&&WL_JOB_TYPES.indexOf(k)>=0){ w[k]=v; tot+=v; } } src='manual'; }
+  if(!tot&&p.jobType){ w[p.jobType]=1; tot=1; src='one'; }
+  if(!tot){ var sq=wlSqByType(p); if(sq){ R=R||wlEffRates().rate; for(k in sq){ var x=sq[k]*(R[k]||15); if(x>0){ w[k]=x; tot+=x; } } } }
+  if(!tot){ var et=(p.estimate&&p.estimate.jobType)||'Other'; w[et]=1; tot=1; src='one'; }
+  for(k in w) w[k]=w[k]/tot;
+  var mat={}, matUnk=0; for(var j=0;j<projectExpenses.length;j++){ var x2=projectExpenses[j]; if(x2.projectId!==p.id||!/material/i.test(String(x2.type||''))) continue; var a=Number(x2.amount)||0, t2=wlMatTypeOf(x2.desc); if(t2) mat[t2]=(mat[t2]||0)+a; else matUnk+=a; }
+  return {w:w,mat:mat,matUnk:matUnk,src:src}; }
+window.wlJobMix=wlJobMix;
+function wlMixTxt(w){ var a=[]; for(var k in w) a.push([k,w[k]]); a.sort(function(x,y){ return y[1]-x[1]; }); return a.map(function(x){ return x[0]+' '+Math.round(x[1]*100)+'%'; }).join(' · '); }
+// One accuracy job → one part per type, each with its share of hours, costs, sq ft and contract
+function wlAccParts(j,R){ var M=wlJobMix(j.p,R), parts=[], sqT=wlSqByType(j.p), k, lab=j.lc+j.oh+j.oth, matAll=j.mat;
+  var typesU={}; for(k in M.w) typesU[k]=1; for(k in M.mat) typesU[k]=1;
+  var cost={}, ct=0; for(k in typesU){ var wk=M.w[k]||0, mk=(M.mat[k]||0)+M.matUnk*wk; cost[k]={w:wk,m:mk}; ct+=lab*wk+mk; }
+  for(k in cost){ var c=cost[k], cs=ct>0?(lab*c.w+c.m)/ct:c.w, ms=matAll>0?c.m/matAll:c.w; if(!(cs>0)&&!(c.w>0)) continue;
+    var sqk=(M.src==='auto'&&sqT)?(sqT[k]||0):j.sqft*c.w;
+    parts.push({p:j.p,type:k,share:cs,sqft:sqk,budget:j.budget*cs,estBudget:j.estBudget*cs,lc:j.lc*c.w,lh:j.lh*c.w,eL:j.eL*c.w,eH:j.eH*c.w,hasL:j.hasL&&c.w>0,mat:c.m,eM:j.eM*ms,hasM:j.hasM&&c.m>0,
+      oh:j.oh*c.w,eO:j.eO*c.w,hasO:j.hasO&&c.w>0,oth:j.oth*c.w,actCost:j.lc*c.w+c.m+j.oth*c.w+j.oh*c.w,estCost:(j.eL+j.eO)*c.w+j.eM*ms,complete:j.complete,date:j.date,excluded:j.excluded}); }
+  return parts; }
+window.wlAccParts=wlAccParts;
+function wlAccByType(js){ var R=wlEffRates().rate, types={}; for(var i=0;i<js.length;i++){ var ps=wlAccParts(js[i],R); for(var q=0;q<ps.length;q++) (types[ps[q].type]=types[ps[q].type]||[]).push(ps[q]); } return types; }
+window.wlAccByType=wlAccByType;
 function wlEvaDays(pid){ var seen={}, n=0; for(var i=0;i<entries.length;i++){ var e=entries[i]; if(e.projectId!==pid||!e.startTime) continue; var d=new Date(e.startTime), k=d.getFullYear()+'-'+d.getMonth()+'-'+d.getDate(); if(!seen[k]){ seen[k]=1; n++; } } return n; }
 function wlEvaRow(label,est,act,sub,costLike,unitFmt){
   var f=unitFmt||fmtC;
@@ -3829,9 +3881,10 @@ function wlEvaHtml(p,laborMin,laborCost,exps){
   var estCost=(e.laborCost||0)+(e.materialCost||0)+(e.ohCost||0), actCost=laborCost+mat+other+oh;
   var estProfit=estBudget-estCost, actProfit=budget-actCost;
   var type=p.jobType||e.jobType||'';
-  var sel='<select class="wl-eva-type" onchange="wlSetJobType(\''+p.id+'\',this.value)"><option value="">Auto'+(e.jobType?' ('+wlEsc(e.jobType)+')':'')+'</option>';
-  for(var t=0;t<WL_JOB_TYPES.length;t++) sel+='<option'+(p.jobType===WL_JOB_TYPES[t]?' selected':'')+'>'+WL_JOB_TYPES[t]+'</option>';
-  sel+='</select>';
+  var _auto=wlJobMix({id:p.id,estimate:e,matBudget:p.matBudget}), _hasMix=!!(p.jobMix&&Object.keys(p.jobMix).length), _cur=wlJobMix(p);
+  var sel='<select class="wl-eva-type" onchange="wlSetJobType(\''+p.id+'\',this.value)"><option value="">Auto · '+wlEsc(wlMixTxt(_auto.w))+'</option>';
+  for(var t=0;t<WL_JOB_TYPES.length;t++) sel+='<option'+(!_hasMix&&p.jobType===WL_JOB_TYPES[t]?' selected':'')+'>'+WL_JOB_TYPES[t]+'</option>';
+  sel+='<option value="__mix"'+(_hasMix?' selected':'')+'>'+(_hasMix?'Mix · '+wlEsc(wlMixTxt(_cur.w)):'Mix… (set % by hand)')+'</option></select>';
   var h='<div class="wl-eva"><div class="wl-eva-hd"><span>Estimated vs Actual</span>'+sel+'</div>';
   if((p.status||'active')!=='completed') h+='<div class="wl-eva-note">Job in progress — actual numbers are still growing.</div>';
   h+='<table class="wl-eva-t"><tr><th></th><th>Est.</th><th>Actual</th><th>Diff</th></tr>';
@@ -3849,16 +3902,41 @@ function wlEvaHtml(p,laborMin,laborCost,exps){
   if(sq>0){
     var mEst=(full&&estBudget)?Math.round(estProfit/estBudget*100):null, mAct=budget?Math.round(actProfit/budget*100):0;
     h+='<div class="wl-eva-sq"><div><b>'+fmtC(budget/sq)+'</b><span>price / sq ft</span></div><div><b>'+fmtC(estCost/sq)+' → '+fmtC(actCost/sq)+'</b><span>cost / sq ft</span></div><div><b class="'+(mEst===null?'':(mAct<mEst-2?'bad':(mAct>mEst+2?'good':'')))+'">'+(mEst===null?'— → ':mEst+'% → ')+mAct+'%</b><span>margin</span></div></div>';
-    h+='<div class="wl-eva-note">'+sq.toLocaleString()+' sq ft estimated'+(e.jobType?' · main work: '+wlEsc(e.jobType):'')+'</div>';
+    h+='<div class="wl-eva-note">'+sq.toLocaleString()+' sq ft estimated'+(function(){ var q=wlSqByType(p); if(!q) return ''; var a=[]; for(var k in q) a.push(k+' '+Math.round(q[k]).toLocaleString()); return ' ('+a.join(' · ')+')'; })()+'</div>';
   }
+  h+='<div class="wl-eva-note">📊 In Analytics: <b>'+wlEsc(wlMixTxt(_cur.w))+'</b> of the hours & overhead'+(_cur.src==='auto'?' (sq ft × usual hours of each type)':(_cur.src==='manual'?' (set by hand)':''))+' · materials as bought'+(function(){ var a=[]; for(var k in _cur.mat) a.push(k+' '+fmtC(_cur.mat[k])); if(_cur.matUnk>0) a.push('other '+fmtC(_cur.matUnk)); return a.length?' ('+a.join(' · ')+')':''; })()+'. <button type="button" class="wl-oh-link" style="display:inline;padding:0;font-size:inherit" onclick="wlMixOpen(\''+p.id+'\')">Change</button></div>';
   return h+'</div>';
 }
 window.wlEvaHtml=wlEvaHtml;
 function wlSetJobType(pid,val){
-  db.collection('projects').doc(pid).update({jobType:val||''}).then(function(){ showToast(val?('Job type: '+val):'Job type: automatic'); })
+  if(val==='__mix'){ wlMixOpen(pid); return; }
+  db.collection('projects').doc(pid).update({jobType:val||'',jobMix:null}).then(function(){ showToast(val?('Job type: '+val):'Job type: automatic'); })
     .catch(function(e){ showToast('Not saved: '+(e&&e.message||e)); });
 }
 window.wlSetJobType=wlSetJobType;
+// Mix… : % of the job for each type, by hand (hours, labor, overhead, contract). Also the usual hours per 1,000 sq ft.
+function wlMixOpen(pid){ var p=projects.find(function(x){ return x.id===pid; }); if(!p) return; var cur=wlJobMix(p), E=wlEffRates();
+  var h='<div class="wl-fbu-sub">How much of <b>'+wlEsc(p.name||'')+'</b> was each type of work (time and effort, not only area). Materials are always counted as bought. Total must be 100%.</div>';
+  for(var i=0;i<WL_JOB_TYPES.length;i++){ var T=WL_JOB_TYPES[i]; h+='<div class="wl-oh-day-row" style="padding:6px 2px"><span>'+T+'</span><span><input type="number" inputmode="numeric" min="0" max="100" class="wl-mix-in" data-t="'+T+'" value="'+(cur.w[T]?Math.round(cur.w[T]*100):'')+'" placeholder="0" oninput="wlMixSum()" style="width:70px;text-align:right;padding:6px 8px;border:1px solid var(--border2);border-radius:8px;font-size:15px"> %</span></div>'; }
+  h+='<div id="wl-mix-sum" class="wl-fbu-sub" style="text-align:right;font-weight:800"></div>';
+  h+='<div class="wl-oh-acts"><button type="button" class="wl-oh-split" onclick="wlMixSave(\''+pid+'\')">Save mix</button><button type="button" class="wl-oh-keep" onclick="wlMixSave(\''+pid+'\',true)">↺ Back to Auto</button></div>';
+  h+='<details style="margin-top:14px"><summary style="cursor:pointer;font-weight:800;font-size:13px">⏱ Usual hours per 1,000 sq ft (used by Auto)</summary><div class="wl-fbu-sub">From your finished jobs of one type (2 or more), else a default. Type a number to set it yourself; empty = automatic.</div>';
+  for(var q=0;q<WL_JOB_TYPES.length;q++){ var T2=WL_JOB_TYPES[q]; h+='<div class="wl-oh-day-row" style="padding:6px 2px"><span>'+T2+' <small style="color:var(--muted)">· '+E.rate[T2]+' h · '+E.src[T2]+'</small></span><span><input type="number" inputmode="decimal" min="0" class="wl-eff-in" data-t="'+T2+'" value="'+(Number(window._wlEffSet[T2])>0?window._wlEffSet[T2]:'')+'" placeholder="auto" style="width:70px;text-align:right;padding:6px 8px;border:1px solid var(--border2);border-radius:8px;font-size:15px"></span></div>'; }
+  h+='<button type="button" class="wl-fbu-go" onclick="wlEffSave()">Save hours per 1,000 sq ft</button></details>';
+  wlFbuShow(h,'Job type mix'); wlMixSum(); }
+window.wlMixOpen=wlMixOpen;
+function wlMixSum(){ var t=0; document.querySelectorAll('.wl-mix-in').forEach(function(i){ t+=Number(i.value)||0; }); var el=document.getElementById('wl-mix-sum'); if(el){ el.textContent='Total '+t+'%'; el.style.color=(t===100?'var(--green)':'var(--red)'); } return t; }
+window.wlMixSum=wlMixSum;
+function wlMixSave(pid,clear){ var mix={}, t=0;
+  if(!clear){ document.querySelectorAll('.wl-mix-in').forEach(function(i){ var v=Number(i.value)||0; if(v>0){ mix[i.getAttribute('data-t')]=v; t+=v; } }); if(t!==100) return showToast('The mix must add up to 100% (now '+t+'%)','err'); }
+  db.collection('projects').doc(pid).update(clear?{jobMix:null,jobType:''}:{jobMix:mix,jobType:''}).then(function(){ showToast(clear?'Job type: automatic':'Job mix saved ✅'); }).catch(function(e){ showToast('Not saved: '+(e&&e.message||e),'err'); });
+  try{ wlFbuClose(); }catch(e){} }
+window.wlMixSave=wlMixSave;
+function wlEffSave(){ var o={}; document.querySelectorAll('.wl-eff-in').forEach(function(i){ var v=parseFloat(i.value); if(v>0) o[i.getAttribute('data-t')]=v; });
+  window._wlEffSet=o; try{ var s=JSON.parse(localStorage.getItem('wl_settings')||'{}'); s.effRates=o; localStorage.setItem('wl_settings',JSON.stringify(s)); }catch(e){}
+  db.collection('wl_config').doc('settings').set({effRates:o},{merge:true}).then(function(){ showToast('Hours per 1,000 sq ft saved ✅'); }).catch(function(e){ showToast('Not saved: '+(e&&e.message||e),'err'); });
+  try{ refreshView(); }catch(e){} }
+window.wlEffSave=wlEffSave;
 
 // ── UPDATE ALL FROM FIELDBID ───────────────────────────────────────
 // Refreshes every project already linked to a FieldBid estimate in one go (with a
@@ -4075,7 +4153,8 @@ window.wlBurnBanner=wlBurnBanner;
 // Finished jobs of the last 12 months with a complete FieldBid estimate (same rules as the Accuracy report).
 // Published to fieldbid/wl_insights whenever the numbers change. FieldBid only suggests; you approve.
 function wlInsightsBuild(){ var cut=Date.now()-365*864e5, types={}, all=[];
-  for(var i=0;i<projects.length;i++){ var p=projects[i]; if((p.status||'active')!=='completed'||!p.estimate||p.evaExclude) continue; var j=wlAccJob(p); if(!j||!j.complete||!(j.date>=cut)) continue; all.push(j); (types[j.type]=types[j.type]||[]).push(j); }
+  for(var i=0;i<projects.length;i++){ var p=projects[i]; if((p.status||'active')!=='completed'||!p.estimate||p.evaExclude) continue; var j=wlAccJob(p); if(!j||!j.complete||!(j.date>=cut)) continue; all.push(j); }
+  types=wlAccByType(all);
   function agg(js){ var g=wlAccAgg(js), o={n:js.length,aL:r2(g.aL),eL:r2(g.eL),aM:r2(g.aM),eM:r2(g.eM),aO:r2(g.aO),eO:r2(g.eO),bud:0,bE:0,actCost:0,estCost:0,sq:0,hA:0};
     for(var k=0;k<js.length;k++){ var j=js[k]; o.bud+=j.budget; o.bE+=j.estBudget; o.actCost+=j.actCost; o.estCost+=j.estCost; o.sq+=j.sqft; o.hA+=j.lh; }
     o.bud=r2(o.bud); o.bE=r2(o.bE); o.actCost=r2(o.actCost); o.estCost=r2(o.estCost); o.mA=o.bud?r2((o.bud-o.actCost)/o.bud*100):null; o.mE=o.bE?r2((o.bE-o.estCost)/o.bE*100):null;
@@ -4107,7 +4186,8 @@ function wlAccJob(p){
   for(var j=0;j<projectExpenses.length;j++){ var x=projectExpenses[j]; if(x.projectId!==p.id) continue; var a=Number(x.amount)||0; if(/material/i.test(String(x.type||''))) mat+=a; else oth+=a; }
   var oh=Number(p.overhead)||0, budget=Number(p.budget)||0, estBudget=Number(p.fieldbidTotal)||budget;
   var eL=Number(e.laborCost)||0, eM=Number(e.materialCost)||0, eO=Number(e.ohCost)||0;
-  return {p:p, type:p.jobType||e.jobType||'Other', sqft:Number(e.totalSqft)||0, budget:budget, estBudget:estBudget,
+  var _mx=wlJobMix(p), _mt=''; (function(){ var bv=-1; for(var k in _mx.w) if(_mx.w[k]>bv){ bv=_mx.w[k]; _mt=k; } })();
+  return {p:p, type:(Object.keys(_mx.w).length>1?wlMixTxt(_mx.w):(_mt||p.jobType||e.jobType||'Other')), sqft:Number(e.totalSqft)||0, budget:budget, estBudget:estBudget,
     lc:lc, lh:lm/60, eL:eL, eH:Number(e.manHours)||0, hasL:eL>0, mat:mat, eM:eM, hasM:eM>0, oh:oh, eO:eO, hasO:eO>0, oth:oth,
     actCost:lc+mat+oth+oh, estCost:eL+eM+eO, complete:eL>0&&eM>0&&eO>0, date:wlAccLastDate(p)};
 }
@@ -4166,7 +4246,7 @@ function wlAccRender(){
     box.innerHTML='<div id="wl-ins-st">'+wlInsStatusHtml()+'</div>'+h+'<div class="wl-acc-empty">No '+(_wlAcc.inProg?'':'finished ')+'jobs with a FieldBid estimate yet.'+(noEst?' '+noEst+' finished job(s) have no estimate — use <b>Projects → ⟳ Update all from FieldBid</b>.':'')+'<br>Mark jobs as <b>Done</b> when they finish; each one makes this report more accurate.</div>';
     return; }
   h+=wlAccCard('All types',wlAccAgg(used),'all');
-  var types={}; for(var k=0;k<used.length;k++){ (types[used[k].type]=types[used[k].type]||[]).push(used[k]); }
+  var types=wlAccByType(used);
   var tn=Object.keys(types).sort(function(a,b){return types[b].length-types[a].length;});
   for(var t=0;t<tn.length;t++) h+=wlAccCard(tn[t],wlAccAgg(types[tn[t]]),'');
   h+='<div class="wl-acc-sec">Jobs</div>';
@@ -7531,7 +7611,8 @@ function saveSettings(){
   var _settingsObj = {otThreshold:otThreshold,otMult:otMult,monthlyOH:monthlyOH,workDays:workDays,numTeams:numTeams,geoRadius:geoRadius};
   localStorage.setItem('wl_settings', JSON.stringify(_settingsObj));
   // Mirror to Firestore so settings survive cache clear
-  db.collection('wl_config').doc('settings').set(_settingsObj).catch(function(){});
+  try{ if(window._wlEffSet&&Object.keys(window._wlEffSet).length) _settingsObj.effRates=window._wlEffSet; localStorage.setItem('wl_settings', JSON.stringify(_settingsObj)); }catch(e){}
+  db.collection('wl_config').doc('settings').set(_settingsObj,{merge:true}).catch(function(){});
   // Apply immediately
   MONTHLY_OVERHEAD = monthlyOH;
   WORKING_DAYS = workDays;
